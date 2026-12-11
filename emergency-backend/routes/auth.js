@@ -94,8 +94,8 @@ router.post('/register-staff', async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password, 10);
     await pool.query(
-      `INSERT INTO users (full_name, phone, email, password_hash, role, agency_id, is_active)
-       VALUES ($1, $2, $3, $4, 'agency_staff', $5, FALSE)`,
+      `INSERT INTO users (full_name, phone, email, password_hash, role, agency_id, is_active, account_status)
+       VALUES ($1, $2, $3, $4, 'agency_staff', $5, FALSE, 'pending')`,
       [full_name.trim(), normalizedPhone, email || null, passwordHash, agency.rows[0].id]
     );
 
@@ -123,7 +123,7 @@ router.post('/login', async (req, res) => {
 
     const result = await pool.query(
       `SELECT id, full_name, phone, email, role, agency_id, governorate_id,
-              password_hash, is_active
+              password_hash, is_active, account_status
          FROM users
         WHERE ${byEmail ? 'lower(email) = lower($1)' : 'phone = $1'} AND deleted_at IS NULL`,
       [byEmail ? ident : normalizedPhone]
@@ -136,7 +136,11 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'بيانات الدخول أو كلمة المرور غير صحيحة' });
     }
     if (!user.is_active) {
-      return res.status(403).json({ error: 'حسابك في انتظار موافقة الإدارة' });
+      const msgByStatus = {
+        rejected: 'تم رفض طلب تسجيل الحساب، تواصل مع الإدارة لمزيد من التفاصيل',
+        suspended: 'تم إيقاف الحساب مؤقتًا من الإدارة، تواصل مع الإدارة لإعادة التفعيل',
+      };
+      return res.status(403).json({ error: msgByStatus[user.account_status] || 'حسابك في انتظار موافقة الإدارة' });
     }
 
     // دخول موظف جهة: لازم الحساب يكون موظف وكود الجهة يطابق جهته
@@ -153,6 +157,7 @@ router.post('/login', async (req, res) => {
 
     delete user.password_hash;
     delete user.is_active;
+    delete user.account_status;
     res.json({ user, token: makeToken(user) });
   } catch (err) {
     console.error(err);

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import Icon from '../components/Icons'
@@ -10,9 +10,13 @@ import './Contact.css'
 // غيّري الرقم ده لرقم الدعم الحقيقي
 const SUPPORT_PHONE = '0100 000 0000'
 const now = () => new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+const fmt = (d) => new Date(d).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function SupportPage() {
   const { user } = useAuth()
+  const [params] = useSearchParams()
+  const focusId = params.get('msg')
+  const [thread, setThread] = useState([]) // محادثات المواطن المحفوظة (رسائله + ردود الدعم)
   const [msgs, setMsgs] = useState([{ from: 'bot', text: 'أهلاً بك! يسعدنا مساعدتك، كيف يمكننا خدمتك؟', at: 'الآن' }])
   const [text, setText] = useState('')
   const [phone, setPhone] = useState('')
@@ -20,7 +24,30 @@ export default function SupportPage() {
   const [sent, setSent] = useState(false)
   const end = useRef(null)
 
-  useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }) }, [msgs])
+  const loadThread = useCallback(async () => {
+    if (!user) return
+    try {
+      const list = await api('/support/mine')
+      setThread(list.flatMap((m) => [
+        { key: `m${m.id}`, mid: m.id, from: 'me', text: m.message, at: fmt(m.created_at) },
+        ...m.replies.map((r) => ({ key: `r${r.id}`, mid: m.id, from: 'admin', text: r.body, at: fmt(r.created_at) })),
+      ]))
+    } catch { /* لو التحميل فشل الشات يفضل شغال */ }
+  }, [user])
+
+  useEffect(() => { loadThread() }, [loadThread])
+
+  // فتح محادثة من إشعار: نعلّم الإشعار كمقروء وننزل لمكان الرد
+  useEffect(() => {
+    if (!user || !focusId || thread.length === 0) return
+    api(`/support/${focusId}/seen`, { method: 'POST' })
+      .then(() => window.dispatchEvent(new Event('tawari:notifications')))
+      .catch(() => {})
+    const el = document.getElementById(`sp-m-${focusId}`)
+    el?.scrollIntoView({ block: 'center' })
+  }, [user, focusId, thread.length])
+
+  useEffect(() => { if (!focusId) end.current?.scrollIntoView({ block: 'nearest' }) }, [msgs, thread, focusId])
 
   const send = async (e) => {
     e.preventDefault()
@@ -30,13 +57,15 @@ export default function SupportPage() {
       return
     }
     setBusy(true)
-    setMsgs((m) => [...m, { from: 'me', text: t, at: now() }])
+    // للمسجّل: الرسالة بتظهر من السيرفر بعد الحفظ، للزائر بتفضل محلية
+    if (!user) setMsgs((m) => [...m, { from: 'me', text: t, at: now() }])
     setText('')
     try {
       await api('/support', {
         method: 'POST',
         body: { type: 'technical', message: t, full_name: user?.full_name, phone: user?.phone || phone, email: user?.email },
       })
+      await loadThread()
       setMsgs((m) => [...m, { from: 'bot', text: 'تم استلام رسالتك، وهيتواصل معك أحد المختصين في أقرب وقت.', at: now() }])
       setSent(true)
     } catch (err) {
@@ -85,8 +114,17 @@ export default function SupportPage() {
             </div>
             <div className="sp-msgs">
               <span className="sp-day">اليوم</span>
-              {msgs.map((m, i) => (
-                <div key={i} className={`sp-msg sp-msg--${m.from}`}>{m.text}<small>{m.at}</small></div>
+              {msgs.slice(0, 1).map((m, i) => (
+                <div key={`g${i}`} className={`sp-msg sp-msg--${m.from}`}>{m.text}<small>{m.at}</small></div>
+              ))}
+              {thread.map((m) => (
+                <div key={m.key} id={m.from === 'me' ? `sp-m-${m.mid}` : undefined}
+                  className={`sp-msg sp-msg--${m.from}${focusId === m.mid && m.from === 'admin' ? ' sp-msg--hl' : ''}`}>
+                  {m.from === 'admin' && <b>الدعم الفني</b>}{m.text}<small>{m.at}</small>
+                </div>
+              ))}
+              {msgs.slice(1).map((m, i) => (
+                <div key={`l${i}`} className={`sp-msg sp-msg--${m.from}`}>{m.text}<small>{m.at}</small></div>
               ))}
               <div ref={end} />
             </div>

@@ -182,3 +182,6 @@ textarea.rf-in { min-height: 190px; resize: vertical; }
   .trk-meta { grid-template-columns: 1fr; }
   .trk-card__meta { margin: 0; }
 }
+
+/* ===== Batch 6B: تلميح الخريطة (الخريطة بتفتح على مصر) ===== */
+.rf-map__hint { position: absolute; inset-inline: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(23,43,77,.88); color: #fff; font-size: 14px; font-weight: 700; text-align: center; pointer-events: none; }

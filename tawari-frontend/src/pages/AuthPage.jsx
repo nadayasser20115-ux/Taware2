@@ -205,7 +205,7 @@ export default function AuthPage({ mode = 'login' }) {
                 <button className="au-submit" disabled={busy}>
                   {busy ? 'لحظة...' : <>تسجيل الدخول <Icon name="arrowLeft" size={16} /></>}
                 </button>
-                <p className="au-switch">ليس لديك حساب؟ <Link to={`/register${isStaff ? '?type=staff' : ''}`} className="au-red">إنشاء حساب جديد</Link></p>
+                <p className="au-switch">ليس لديك حساب؟ <Link to={`/register${isStaff ? '?type=staff' : ''}`} state={location.state} className="au-red">إنشاء حساب جديد</Link></p>
               </>
             ) : (
               <>
@@ -244,7 +244,7 @@ export default function AuthPage({ mode = 'login' }) {
                     <PasswordInput value={f.confirm} onChange={set('confirm')} placeholder="أعد إدخال كلمة المرور" minLength={8} />
                   </Field>
                 </div>
-                <p className="au-switch au-switch--start">لديك حساب بالفعل؟ <Link to={`/login${isStaff ? '?type=staff' : ''}`} className="au-link">تسجيل الدخول</Link></p>
+                <p className="au-switch au-switch--start">لديك حساب بالفعل؟ <Link to={`/login${isStaff ? '?type=staff' : ''}`} state={location.state} className="au-link">تسجيل الدخول</Link></p>
                 <label className="au-check au-agree">
                   <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
                   <span>

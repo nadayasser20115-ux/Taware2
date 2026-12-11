@@ -7,7 +7,7 @@ const router = express.Router();
 router.get('/', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, report_id, title_ar, body_ar, is_read, created_at
+      `SELECT id, report_id, contact_message_id, link_url, title_ar, body_ar, is_read, created_at
          FROM notifications WHERE user_id = $1
         ORDER BY created_at DESC LIMIT 50`,
       [req.user.id]

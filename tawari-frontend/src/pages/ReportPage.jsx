@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { EGYPT_OUT_MSG, isInEgypt } from '../egypt'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import Icon from '../components/Icons'
@@ -27,6 +28,17 @@ function Steps({ now }) {
   )
 }
 
+// حدود الخريطة الافتراضية = مصر كلها
+const EGYPT_BBOX = '24.7,21.9,37.0,31.8'
+const DRAFT_KEY = 'tawari_report_draft'
+const readDraft = (agencyId) => {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null')
+    // المسودة صالحة لنفس الجهة ولمدة 30 دقيقة بس
+    return d && d.agencyId === agencyId && Date.now() - (d.ts || 0) < 30 * 60 * 1000 ? d : null
+  } catch { return null }
+}
+
 export default function ReportPage() {
   const { user, loading } = useAuth()
   const location = useLocation()
@@ -35,21 +47,26 @@ export default function ReportPage() {
   const agencyId = Number(params.get('agency'))
   const isSos = params.get('sos') === '1'
 
-  const [step, setStep] = useState(isSos ? 'details' : 'type')
+  // مسودة بلاغ اتحفظت قبل ما الزائر يسجّل دخول (بتتحمّل مرة واحدة)
+  const draft = useRef(isSos ? null : readDraft(agencyId))
+  const d0 = draft.current
+  const [step, setStep] = useState(isSos ? 'details' : d0 ? 'review' : 'type')
   const [agency, setAgency] = useState(null)
   const [subtypes, setSubtypes] = useState([])
-  const [picked, setPicked] = useState([])
-  const [unknown, setUnknown] = useState(false)
-  const [desc, setDesc] = useState('')
-  const [address, setAddress] = useState('')
-  const [lat, setLat] = useState('')
-  const [lng, setLng] = useState('')
+  const [picked, setPicked] = useState(d0?.picked || [])
+  const [unknown, setUnknown] = useState(d0?.unknown || false)
+  const [desc, setDesc] = useState(d0?.desc || '')
+  const [address, setAddress] = useState(d0?.address || '')
+  const [lat, setLat] = useState(d0?.lat || '')
+  const [lng, setLng] = useState(d0?.lng || '')
+  const [guestName, setGuestName] = useState('')
+  const [guestPhone, setGuestPhone] = useState('')
   const [photo, setPhoto] = useState(null)
   const [dups, setDups] = useState(null)
   const [done, setDone] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const idem = useRef(crypto.randomUUID())
+  const idem = useRef(d0?.idem || crypto.randomUUID())
   const fileRef = useRef(null)
 
   useEffect(() => {
@@ -60,11 +77,12 @@ export default function ReportPage() {
 
   useEffect(() => { window.scrollTo(0, 0) }, [step, dups, done])
 
+  // الـ SOS مفتوح للزوار، والبلاغ العادي بيطلب تسجيل دخول عند الإرسال (والسيرفر بيتحقق برضه)
   if (loading) return <main className="rf" />
-  if (!user) return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />
   if (!agencyId) return <Navigate to="/services" replace />
 
   const hasLoc = lat !== '' && lng !== '' && !Number.isNaN(Number(lat)) && !Number.isNaN(Number(lng))
+  const locInEgypt = hasLoc && isInEgypt(Number(lat), Number(lng))
   const typeText = isSos ? 'طلب مساعدة عاجلة (SOS)'
     : unknown ? 'لا أعرف نوع المشكلة'
     : subtypes.filter((s) => picked.includes(s.id)).map((s) => s.title_ar).join('، ')
@@ -75,7 +93,13 @@ export default function ReportPage() {
     setError('')
     if (!navigator.geolocation) return setError('المتصفح مش بيدعم تحديد الموقع، اكتب الإحداثيات يدوي')
     navigator.geolocation.getCurrentPosition(
-      (p) => { setLat(p.coords.latitude.toFixed(6)); setLng(p.coords.longitude.toFixed(6)) },
+      (p) => {
+        if (!isInEgypt(p.coords.latitude, p.coords.longitude)) {
+          setLat(''); setLng('')
+          return setError(EGYPT_OUT_MSG)
+        }
+        setLat(p.coords.latitude.toFixed(6)); setLng(p.coords.longitude.toFixed(6))
+      },
       () => setError('ما قدرناش نحدد موقعك، اسمح للمتصفح بالموقع أو اكتب الإحداثيات يدوي'),
     )
   }
@@ -97,6 +121,7 @@ export default function ReportPage() {
   const goReview = () => {
     setError('')
     if (!hasLoc) return setError('حدد موقع البلاغ الأول')
+    if (!locInEgypt) return setError(EGYPT_OUT_MSG)
     setStep('review')
   }
 
@@ -104,14 +129,16 @@ export default function ReportPage() {
     setBusy(true)
     setError('')
     try {
-      const data = await api('/reports', {
+      const data = await api(isSos ? '/reports/sos' : '/reports', {
         method: 'POST',
         body: {
           agency_id: agencyId, latitude: Number(lat), longitude: Number(lng), description: desc,
           address_text: address, subtype_ids: unknown ? [] : picked, is_unknown_subtype: unknown,
           is_sos: isSos, idempotency_key: idem.current,
+          ...(isSos && !user ? { guest_name: guestName.trim() || undefined, guest_phone: guestPhone.trim() || undefined } : {}),
         },
       })
+      sessionStorage.removeItem(DRAFT_KEY)
       setDups(null)
       setDone({ code: data.report.tracking_code, at: new Date(data.report.created_at || Date.now()), joined: false })
     } catch (e) {
@@ -122,8 +149,22 @@ export default function ReportPage() {
   }
 
   const submit = async () => {
-    setBusy(true)
     setError('')
+    if (!locInEgypt) return setError(EGYPT_OUT_MSG)
+
+    // بلاغ عادي من غير تسجيل دخول: نحفظ اللي اتكتب ونحوّل لتسجيل الدخول، وبعدها يرجع لنفس الخطوة
+    if (!user && !isSos) {
+      try {
+        sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
+          agencyId, picked, unknown, desc, address, lat, lng, idem: idem.current, ts: Date.now(),
+        }))
+      } catch { /* لو التخزين مش متاح نكمل التحويل برضه */ }
+      return navigate('/login', { state: { from: location.pathname + location.search, notice: 'سجّل دخولك أو أنشئ حسابًا لإرسال البلاغ، وبياناتك محفوظة.' } })
+    }
+
+    setBusy(true)
+    // الزائر في SOS ما بيعملش فحص تكرار (محتاج حساب للانضمام) — نبعت علطول
+    if (!user) { await create(); return }
     try {
       const found = await api('/reports/check-duplicates', {
         method: 'POST', body: { agency_id: agencyId, latitude: Number(lat), longitude: Number(lng) },
@@ -171,10 +212,16 @@ export default function ReportPage() {
               <span><small>وقت الارسال</small><strong style={{ direction: 'rtl' }}>{fmtTime(done.at)}</strong></span>
             </div>
           </div>
-          <div className="rf-banner">يمكنك متابعة حالة البلاغ من خلال صفحة متابعة البلاغ <Icon name="info" size={30} /></div>
+          <div className="rf-banner">
+            {user
+              ? <>يمكنك متابعة حالة البلاغ من خلال صفحة متابعة البلاغ <Icon name="info" size={30} /></>
+              : <>احتفظ برقم البلاغ، ولمتابعة حالته سجّل دخولك أو أنشئ حسابًا <Icon name="info" size={30} /></>}
+          </div>
           <div className="rf__actions rf__actions--center" style={{ marginTop: 0 }}>
             <Link to="/" className="rf-btn">العودة إلى الرئيسية <Icon name="home" size={28} /></Link>
-            <Link to={`/track?code=${done.code}`} className="rf-btn rf-btn--line">متابعة البلاغ <Icon name="list" size={28} /></Link>
+            {user
+              ? <Link to={`/track?code=${done.code}`} className="rf-btn rf-btn--line">متابعة البلاغ <Icon name="list" size={28} /></Link>
+              : <Link to="/login" state={{ from: `/track?code=${done.code}` }} className="rf-btn rf-btn--line">تسجيل الدخول للمتابعة <Icon name="list" size={28} /></Link>}
           </div>
         </div>
       </main>
@@ -264,9 +311,10 @@ export default function ReportPage() {
   // ===== الخطوة 2: تفاصيل المشكلة =====
   if (step === 'details') {
     const d = 0.006
-    const mapSrc = hasLoc
+    // الخريطة بتفتح على مصر كلها، ولما يتحدد موقع داخل مصر بتقرّب عليه
+    const mapSrc = locInEgypt
       ? `https://www.openstreetmap.org/export/embed.html?bbox=${+lng - d},${+lat - d},${+lng + d},${+lat + d}&layer=mapnik&marker=${lat},${lng}`
-      : null
+      : `https://www.openstreetmap.org/export/embed.html?bbox=${EGYPT_BBOX}&layer=mapnik`
     return (
       <main className="rf">
         <div className="rf__wrap">
@@ -291,6 +339,19 @@ export default function ReportPage() {
                   placeholder="مثال: يوجد تسريب مياه كبير أمام المبنى ويعيق حركة السيارات..." />
                 <div className="rf-count">{desc.length} / 1000</div>
               </div>
+              {isSos && !user && (
+                <div className="rf-box">
+                  <div className="rf-box__t">
+                    <span className="rf-box__ic"><Icon name="phone" size={22} /></span>
+                    <h3>بيانات التواصل <small>عشان الجهة تقدر تتصل بيك لو احتاجت</small></h3>
+                    <span className="rf-tag rf-tag--opt">اختياري</span>
+                  </div>
+                  <div className="rf-coords" style={{ marginTop: 0 }}>
+                    <input className="rf-in" value={guestName} maxLength={100} onChange={(e) => setGuestName(e.target.value)} placeholder="الاسم (اختياري)" />
+                    <input className="rf-in" dir="ltr" inputMode="tel" value={guestPhone} maxLength={30} onChange={(e) => setGuestPhone(e.target.value)} placeholder="رقم الموبايل 01xxxxxxxxx" />
+                  </div>
+                </div>
+              )}
               <div className="rf-box">
                 <div className="rf-box__t">
                   <span className="rf-box__ic"><Icon name="image" size={22} /></span>
@@ -318,14 +379,14 @@ export default function ReportPage() {
               <input className="rf-in" value={address} maxLength={500} onChange={(e) => setAddress(e.target.value)}
                 placeholder="اكتب العنوان بالتفصيل (اختياري) — مثال: شارع التحرير، الدقي" />
               <div className="rf-map">
-                {mapSrc ? <iframe title="خريطة الموقع" src={mapSrc} loading="lazy" /> : (
-                  <div className="rf-map__empty"><div><Icon name="pin" size={48} color="var(--color1)" /><p>اضغط "استخدم موقعي الحالي" عشان يظهر موقعك على الخريطة</p></div></div>
-                )}
+                <iframe title="خريطة الموقع" src={mapSrc} />
+                {!locInEgypt && <div className="rf-map__hint">اضغط "استخدم موقعي الحالي" أو اكتب الإحداثيات (داخل مصر فقط)</div>}
               </div>
               <div className="rf-coords">
                 <input className="rf-in" dir="ltr" value={lat} onChange={(e) => setLat(e.target.value)} placeholder="خط العرض 30.5001" />
                 <input className="rf-in" dir="ltr" value={lng} onChange={(e) => setLng(e.target.value)} placeholder="خط الطول 30.9001" />
               </div>
+              {hasLoc && !locInEgypt && <div className="rf__err" style={{ marginTop: 10 }}>{EGYPT_OUT_MSG}</div>}
             </div>
           </div>
 
@@ -364,7 +425,7 @@ export default function ReportPage() {
           <Icon name="help" size={20} /> لا أعرف نوع المشكلة
         </button>
         <div className="rf__actions">
-          <button type="button" className="rf-btn rf-btn--sm" onClick={goDetails}><Icon name="arrowLeft" size={20} /> متابعة</button>
+          <button type="button" className="rf-btn rf-btn--sm" onClick={goDetails}><Icon name="arrowRight" size={20} /> متابعة</button>
           <Link to="/services" className="rf-btn rf-btn--sm">رجوع</Link>
         </div>
       </div>

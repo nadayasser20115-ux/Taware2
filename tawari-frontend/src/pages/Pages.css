@@ -38,3 +38,15 @@
 .lst button { width: 100%; text-align: start; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border: 1px solid #d5dbe6; border-radius: 12px; margin-bottom: 8px; font-weight: 700; color: var(--color2); }
 .meta { color: var(--muted); margin: 4px 0; }
 @media (max-width: 600px) { .pg__card { padding: 22px; } .row2 { grid-template-columns: 1fr; } }
+
+/* ===== Batch 6B: صندوق الدعم (الأدمن) ===== */
+.inbox__row { display: block; width: 100%; text-align: start; cursor: pointer; }
+.inbox__row.on { border-color: var(--color1); box-shadow: 0 0 0 2px rgba(230,57,70,.18); }
+.cv { border: 1px solid #e3e8f0; border-radius: 14px; padding: 14px; margin: 12px 0; background: #fafbfd; max-height: 380px; overflow-y: auto; }
+.cv__b { max-width: 82%; padding: 10px 14px; border-radius: 14px; margin-bottom: 10px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+.cv__b small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.cv__b--cit { background: #fff; border: 1px solid #d5dbe6; border-start-start-radius: 4px; }
+.cv__b--adm { background: #e8f1ff; border: 1px solid #b9d2f5; margin-inline-start: auto; border-start-end-radius: 4px; }
+.cv__reply textarea { width: 100%; min-height: 90px; padding: 12px 14px; border: 1px solid #d5dbe6; border-radius: 12px; font: inherit; resize: vertical; }
+.cv__reply textarea:focus { outline: 2px solid var(--color1); border-color: transparent; }
+.cv__warn { background: #fff4dd; color: #8a5a00; padding: 10px 12px; border-radius: 10px; font-weight: 700; margin-bottom: 10px; font-size: 14px; }

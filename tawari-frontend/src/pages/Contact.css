@@ -77,3 +77,8 @@
   .ct-alert { flex-wrap: wrap; } .ct-alert a { margin: 0; }
   .sp-msg { max-width: 90%; }
 }
+
+/* ===== Batch 6B: رد الدعم الفني داخل محادثة المواطن ===== */
+.sp-msg--admin { background: #e8f1ff; color: #172b4d; border-start-start-radius: 4px; border: 1px solid #b9d2f5; }
+.sp-msg--admin b { display: block; font-size: 12px; color: #1d4fa3; margin-bottom: 2px; }
+.sp-msg--hl { outline: 3px solid #f5b942; outline-offset: 2px; }

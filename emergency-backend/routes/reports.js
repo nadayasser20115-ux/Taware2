@@ -1,7 +1,9 @@
 const express = require('express');
+const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const requireAuth = require('../middleware/requireAuth');
 const { recalcPriority } = require('../priority');
+const { isInEgypt, EGYPT_OUT_MSG } = require('../egypt');
 
 const router = express.Router();
 
@@ -15,6 +17,44 @@ function validCoords(lat, lng) {
   );
 }
 
+// تسجيل دخول اختياري: لو معاه token صحيح بنربط البلاغ بصاحبه، لو لأ بيتعامل كزائر
+function optionalAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  req.user = null;
+  if (header.startsWith('Bearer ')) {
+    try {
+      req.user = jwt.verify(header.slice(7), process.env.JWT_SECRET);
+    } catch {
+      req.user = null;
+    }
+  }
+  next();
+}
+
+// حد بسيط لبلاغات SOS من الزوار (حماية من الإزعاج): 8 بلاغات كل 10 دقايق للـ IP
+const SOS_WINDOW_MS = 10 * 60 * 1000;
+const SOS_MAX = 8;
+const sosHits = new Map();
+function guestSosLimit(req, res, next) {
+  if (req.user) return next();
+  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown';
+  const now = Date.now();
+  const hits = (sosHits.get(ip) || []).filter((t) => now - t < SOS_WINDOW_MS);
+  if (hits.length >= SOS_MAX) {
+    return res.status(429).json({ error: 'تم إرسال بلاغات كتيرة من نفس الجهاز، حاول بعد شوية أو اتصل بالرقم المباشر' });
+  }
+  hits.push(now);
+  sosHits.set(ip, hits);
+  next();
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, hits] of sosHits) {
+    const fresh = hits.filter((t) => now - t < SOS_WINDOW_MS);
+    if (fresh.length) sosHits.set(ip, fresh); else sosHits.delete(ip);
+  }
+}, SOS_WINDOW_MS).unref();
+
 // 1) هل في بلاغات مكررة قريبة؟
 router.post('/check-duplicates', requireAuth, async (req, res) => {
   try {
@@ -24,6 +64,7 @@ router.post('/check-duplicates', requireAuth, async (req, res) => {
     if (!Number.isInteger(agencyId) || !validCoords(lat, lng)) {
       return res.status(400).json({ error: 'بيانات الجهة أو الموقع غير صحيحة' });
     }
+    if (!isInEgypt(lat, lng)) return res.status(400).json({ error: EGYPT_OUT_MSG });
 
     const dup = await pool.query(
       'SELECT id FROM find_duplicate_reports($1, $2, $3)',
@@ -46,17 +87,19 @@ router.post('/check-duplicates', requireAuth, async (req, res) => {
   }
 });
 
-// 2) إرسال بلاغ جديد
-router.post('/', requireAuth, async (req, res) => {
+// إنشاء بلاغ (مشترك بين البلاغ العادي وSOS)
+// forceSos = true  -> مسار SOS: ممكن يكون زائر من غير حساب (req.user = null)
+async function createReport(req, res, forceSos) {
+  const userId = req.user ? req.user.id : null;
   const client = await pool.connect();
   try {
-    const b = req.body;
+    const b = req.body || {};
     const agencyId = Number(b.agency_id);
     const lat = Number(b.latitude);
     const lng = Number(b.longitude);
     const subtypeIds = Array.isArray(b.subtype_ids) ? b.subtype_ids.map(Number) : [];
     const isUnknown = !!b.is_unknown_subtype;
-    const isSos = !!b.is_sos;
+    const isSos = forceSos || !!b.is_sos;
     const idemKey = b.idempotency_key ? String(b.idempotency_key).slice(0, 100) : null;
     const description = b.description ? String(b.description).trim().slice(0, 2000) : null;
     const addressText = b.address_text ? String(b.address_text).trim().slice(0, 500) : null;
@@ -64,6 +107,21 @@ router.post('/', requireAuth, async (req, res) => {
     if (!Number.isInteger(agencyId) || !validCoords(lat, lng)) {
       return res.status(400).json({ error: 'بيانات الجهة أو الموقع غير صحيحة' });
     }
+    if (!isInEgypt(lat, lng)) {
+      return res.status(400).json({ error: EGYPT_OUT_MSG });
+    }
+
+    // بيانات التواصل للزائر (SOS بدون حساب) — اختيارية
+    let guestName = null;
+    let guestPhone = null;
+    if (!userId) {
+      guestName = b.guest_name ? String(b.guest_name).trim().slice(0, 100) : null;
+      guestPhone = b.guest_phone ? String(b.guest_phone).trim().slice(0, 30) : null;
+      if (guestPhone && !/^\+?[0-9\s\-]{7,20}$/.test(guestPhone)) {
+        return res.status(400).json({ error: 'رقم الموبايل غير صحيح' });
+      }
+    }
+
     if (subtypeIds.some((n) => !Number.isInteger(n))) {
       return res.status(400).json({ error: 'خيارات المشكلة غير صحيحة' });
     }
@@ -75,8 +133,8 @@ router.post('/', requireAuth, async (req, res) => {
     if (idemKey) {
       const existing = await client.query(
         `SELECT id, tracking_code, status, priority_level
-           FROM reports WHERE idempotency_key = $1 AND user_id = $2`,
-        [idemKey, req.user.id]
+           FROM reports WHERE idempotency_key = $1 AND user_id IS NOT DISTINCT FROM $2::uuid`,
+        [idemKey, userId]
       );
       if (existing.rows[0]) {
         return res.json({ report: existing.rows[0], already_submitted: true });
@@ -105,11 +163,12 @@ router.post('/', requireAuth, async (req, res) => {
     const ins = await client.query(
       `INSERT INTO reports
          (user_id, agency_id, governorate_id, description, address_text,
-          latitude, longitude, is_unknown_subtype, is_sos, idempotency_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          latitude, longitude, is_unknown_subtype, is_sos, idempotency_key,
+          guest_name, guest_phone)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING id, tracking_code`,
-      [req.user.id, agencyId, b.governorate_id || null, description, addressText,
-       lat, lng, isUnknown, isSos, idemKey]
+      [userId, agencyId, b.governorate_id || null, description, addressText,
+       lat, lng, isUnknown, isSos, idemKey, guestName, guestPhone]
     );
     const report = ins.rows[0];
 
@@ -124,7 +183,7 @@ router.post('/', requireAuth, async (req, res) => {
     await client.query(
       `INSERT INTO report_status_history (report_id, status, notes, changed_by)
        VALUES ($1, 'received', 'تم استلام البلاغ', $2)`,
-      [report.id, req.user.id]
+      [report.id, userId]
     );
 
     await recalcPriority(client, report.id);
@@ -147,7 +206,13 @@ router.post('/', requireAuth, async (req, res) => {
   } finally {
     client.release();
   }
-});
+}
+
+// 2) إرسال بلاغ عادي — لازم تسجيل دخول (متحقق منه في السيرفر)
+router.post('/', requireAuth, (req, res) => createReport(req, res, false));
+
+// 2-ب) إرسال SOS — مفتوح للزوار من غير حساب، ولو معاه token بيتربط بحسابه
+router.post('/sos', optionalAuth, guestSosLimit, (req, res) => createReport(req, res, true));
 
 // 3) الانضمام لبلاغ موجود
 router.post('/:id/join', requireAuth, async (req, res) => {
@@ -247,10 +312,21 @@ router.get('/track/:code', requireAuth, async (req, res) => {
     if (!r) return res.status(404).json({ error: 'البلاغ غير موجود' });
 
     // مين يقدر يشوف البلاغ: صاحبه، المنضمين، موظف نفس الجهة، الأدمن
+    // موظف الجهة بيتأكد من الداتابيز إن حسابه لسه معتمد (الموقوف/المرفوض توكنه القديم ما يفتحش بلاغات الجهة)
+    let staffOk = false;
+    if (req.user.role === 'agency_staff') {
+      const st = await pool.query(
+        `SELECT 1 FROM users
+          WHERE id = $1 AND role = 'agency_staff' AND is_active = TRUE
+            AND deleted_at IS NULL AND agency_id = $2`,
+        [req.user.id, r.agency_id]
+      );
+      staffOk = st.rows.length > 0;
+    }
     let allowed =
       req.user.role === 'admin' ||
       r.user_id === req.user.id ||
-      (req.user.role === 'agency_staff' && req.user.agency_id === r.agency_id);
+      staffOk;
     if (!allowed) {
       const f = await pool.query(
         'SELECT 1 FROM report_followers WHERE report_id = $1 AND user_id = $2',

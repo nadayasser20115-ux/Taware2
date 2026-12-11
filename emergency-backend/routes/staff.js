@@ -80,7 +80,8 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
               r.is_sos, r.is_unknown_subtype, r.reporters_count, r.description,
               r.address_text, r.latitude, r.longitude, r.rejection_reason,
               r.master_report_id, r.created_at, r.resolved_at,
-              u.full_name AS reporter_name, u.phone AS reporter_phone
+              COALESCE(u.full_name, r.guest_name) AS reporter_name,
+              COALESCE(u.phone, r.guest_phone) AS reporter_phone
          FROM reports r
          LEFT JOIN users u ON u.id = r.user_id
         WHERE r.id = $1 AND r.agency_id = $2 AND r.deleted_at IS NULL`,
