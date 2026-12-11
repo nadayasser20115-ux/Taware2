@@ -1,0 +1,85 @@
+/* مقاسات من Figma: لوحة تحكم الجهة (1440) */
+.pg--dash { background: #142b4b; }
+.sd { max-width: 1285px; margin: 0 auto 40px; padding: 0 12px; color: #fff; font-family: "Cairo", sans-serif; }
+.sd__head { display: flex; justify-content: space-between; align-items: center; padding: 8px 0 22px; }
+.sd__title { display: flex; align-items: center; gap: 14px; }
+.sd__title img { width: 31px; height: 31px; }
+.sd__title h1 { font-size: 28px; font-weight: 700; line-height: 46px; margin: 0; color: #fff; text-align: start; }
+.sd__title p { font-size: 13px; color: #b8c5d6; margin: 0; }
+.sd__filter { position: relative; width: 196px; height: 50px; border-radius: 25px; background: #243957; border: 1px solid #3a506f; display: flex; align-items: center; }
+.sd__filter select { appearance: none; width: 100%; height: 100%; background: transparent; border: 0; color: #fff; font: 600 15px "Cairo", sans-serif; padding: 0 46px 0 40px; cursor: pointer; text-align: right; }
+.sd__filter select option { color: #172b4d; }
+.sd__filter .cal { position: absolute; right: 18px; width: 21px; height: 21px; pointer-events: none; }
+.sd__filter .dn { position: absolute; left: 20px; width: 15px; height: 15px; pointer-events: none; }
+
+.sd__stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 21px; margin-bottom: 21px; }
+.sd__stat { position: relative; background: #243957; border: 1px solid rgba(58, 80, 111, .7); border-radius: 16px; height: 128px; padding: 7px 82px 0 16px; text-align: right; }
+.sd__badge { position: absolute; right: 16px; top: 15px; width: 52px; height: 52px; }
+.sd__stat strong { display: block; font-size: 38px; font-weight: 700; line-height: 53px; }
+.sd__stat span { display: block; font-size: 15px; font-weight: 600; line-height: 25px; margin-top: 3px; margin-right: -66px; padding-right: 0; }
+.sd__stat em { display: block; font-style: normal; font-size: 15px; font-weight: 700; line-height: 25px; margin-top: 6px; margin-right: -66px; }
+.sd__stat em.up { color: #2ecc71; }
+.sd__stat em.down { color: #ff6b6b; }
+.sd__stat em.none { color: #8fa1b8; }
+
+.sd__charts { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+.sd__bottom { display: grid; grid-template-columns: 686px 1fr; gap: 20px; }
+.sd__card { background: #243957; border: 1px solid rgba(58, 80, 111, .7); border-radius: 16px; padding: 12px 20px 18px; min-height: 283px; overflow: hidden; }
+.sd__ch { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.sd__ch img { width: 26px; height: 26px; object-fit: contain; }
+.sd__ch h2 { font-size: 19px; font-weight: 700; line-height: 30px; margin: 0; color: #fff; }
+.sd__loading { color: #b8c5d6; padding: 60px 0; text-align: center; }
+
+.sd__line { width: 100%; height: auto; margin-top: 6px; direction: ltr; }
+.sd__donut-row { display: flex; align-items: center; justify-content: center; gap: 48px; margin-top: 8px; }
+.sd__donut { position: relative; width: 188px; height: 188px; flex: none; }
+.sd__donut-c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.sd__donut-c b { font-size: 30px; line-height: 40px; }
+.sd__donut-c span { font-size: 16px; font-weight: 600; }
+.sd__legend { list-style: none; padding: 0; margin: 0; min-width: 210px; }
+.sd__legend li { display: flex; align-items: center; gap: 10px; height: 40px; font-size: 15px; font-weight: 600; }
+.sd__legend li i { width: 15px; height: 15px; border-radius: 50%; flex: none; }
+.sd__legend li span { flex: 1; }
+.sd__legend li b { font-weight: 600; min-width: 44px; text-align: center; }
+.muted { color: #8fa1b8; text-align: center; }
+
+.sd__tablewrap { overflow-x: auto; }
+.sd table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.sd thead th { background: #1b304f; padding: 11px 6px; font-weight: 700; text-align: center; }
+.sd thead th:first-child { border-radius: 0 12px 12px 0; }
+.sd thead th:last-child { border-radius: 12px 0 0 12px; }
+.sd tbody tr { cursor: pointer; border-top: 1px solid #3a506f; }
+.sd tbody tr:nth-child(odd) { background: #203552; }
+.sd tbody tr:hover { background: #2c4668; }
+.sd tbody td { padding: 8px 6px; text-align: center; font-weight: 600; }
+.sd tbody td b { font-weight: 700; }
+.sd .chip { display: inline-block; min-width: 72px; padding: 4px 10px; border-radius: 14px; font-size: 11.5px; font-weight: 700; }
+.sd tbody td img { width: 10px; height: 14px; }
+
+.sd__map { position: relative; height: 219px; border-radius: 12px; background: #e7ecef; overflow: hidden; margin-top: 8px; }
+.sd__map-in { position: absolute; inset: 0; transform-origin: center; transition: transform .2s; }
+.sd__map-in .m1 { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sd__map-in .m2 { position: absolute; inset: -14.84% -87.82% -15.3% -50%; width: auto; height: auto; max-width: none; }
+.sd__pin { position: absolute; width: 24px; height: 32px; transform: translate(-50%, -100%); }
+.sd__zoom { position: absolute; left: 12px; bottom: 12px; width: 40px; background: #fff; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+.sd__zoom button { height: 38px; font-size: 25px; font-weight: 700; color: #142b4b; }
+.sd__map-empty { position: absolute; inset: auto 12px 12px auto; background: #fff; color: #142b4b; border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: 14px; }
+
+.pg--dash .staff { margin-top: 8px; }
+.sd-manage-title { max-width: 1200px; margin: 28px auto 12px; color: #fff; font-size: 24px; font-weight: 700; text-align: right; }
+
+@media (max-width: 1100px) {
+  .sd__stats { grid-template-columns: repeat(2, 1fr); }
+  .sd__charts, .sd__bottom { grid-template-columns: 1fr; }
+  .sd__donut-row { gap: 20px; flex-wrap: wrap; }
+}
+@media (max-width: 600px) {
+  .sd__stats { grid-template-columns: 1fr; }
+  .sd__head { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+
+.sd__badge--total { display: grid; place-items: center; background: #4da3ff; border-radius: 50%; }
+.sd__badge--total img { width: 26px; height: 26px; filter: brightness(0) invert(1); }
+.sd__stat em.sub { font-size: 13px; font-weight: 600; color: #b8c5d6; }
+.sd__stat span { font-size: 14px; }
+@media (max-width: 1100px) { .sd__stats { grid-template-columns: repeat(2, 1fr); } }

@@ -1,0 +1,11 @@
+.navbar__right { display: flex; align-items: center; gap: 18px; }
+.bell { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; color: #172b4d; transition: background .15s; }
+.bell:hover { background: #e9ecf1; }
+.bell__badge { position: absolute; top: 2px; right: 0; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--color1, #e63946); color: #fff; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px #f7f7f8; }
+.navbar__me { display: flex; align-items: center; gap: 10px; color: var(--color1); }
+.navbar__avatar { width: 44px; height: 44px; border-radius: 50%; background: #fff; border: 2px solid #e5eaf0; object-fit: contain; padding: 5px; flex: none; }
+.navbar__avatar--plain { border: 0; padding: 0; background: transparent; }
+.navbar__who { display: flex; flex-direction: column; line-height: 1.25; }
+.navbar__who b { font-size: 17px; font-weight: 800; }
+.navbar__who small { font-size: 13px; font-weight: 700; color: #66758c; }
+@media (max-width: 900px) { .navbar__who small { display: none; } .navbar__right { gap: 8px; } }

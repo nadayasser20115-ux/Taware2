@@ -1,0 +1,49 @@
+const KEY = 'tawari_token'
+export const getToken = () => localStorage.getItem(KEY) || sessionStorage.getItem(KEY)
+// remember = true: يفضل مسجّل دخول بعد قفل المتصفح، false: لحد ما تقفلي التبويب
+export const setToken = (t, remember = true) => {
+  localStorage.removeItem(KEY)
+  sessionStorage.removeItem(KEY)
+  if (t) (remember ? localStorage : sessionStorage).setItem(KEY, t)
+}
+
+export async function api(path, { method = 'GET', body } = {}) {
+  const headers = {}
+  if (body) headers['Content-Type'] = 'application/json'
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  let res
+  try {
+    res = await fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
+  } catch {
+    throw new Error('تعذر الاتصال بالسيرفر، تأكد إنه شغّال')
+  }
+  let data = null
+  try { data = await res.json() } catch { /* no body */ }
+  if (!res.ok) {
+    const err = new Error(data?.error || 'حصل خطأ، حاول تاني')
+    err.status = res.status
+    err.data = data
+    throw err
+  }
+  return data
+}
+
+export const STATUS_AR = {
+  received: 'تم الاستلام',
+  under_review: 'قيد المراجعة',
+  in_progress: 'جاري التعامل',
+  resolved: 'تم الحل',
+  closed: 'مغلق',
+  rejected: 'مرفوض',
+  merged: 'تم دمجه',
+  reopened: 'أُعيد فتحه',
+}
+export const PRIORITY_AR = { critical: 'حرجة', high: 'عالية', medium: 'متوسطة', low: 'منخفضة' }
+export const TRANSITIONS = {
+  received: ['under_review', 'in_progress', 'resolved', 'rejected'],
+  under_review: ['in_progress', 'resolved', 'rejected'],
+  in_progress: ['resolved', 'rejected'],
+  reopened: ['under_review', 'in_progress', 'resolved', 'rejected'],
+  resolved: ['closed'],
+}

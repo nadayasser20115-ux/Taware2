@@ -1,0 +1,16 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="52" height="52" viewBox="0 0 52 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="&#216;&#168;&#217;&#132;&#216;&#167;&#216;&#186; &#217;&#130;&#217;&#138;&#216;&#175; &#216;&#167;&#217;&#132;&#216;&#170;&#217;&#134;&#217;&#129;&#217;&#138;&#216;&#176; &#194;&#183; Icon badge" clip-path="url(#clip0_0_110)">
+<circle id="Icon background" cx="26" cy="26" r="26" fill="#F39C46"/>
+<g id="clock &#194;&#183; Editable icon" clip-path="url(#clip1_0_110)">
+<path id="clock &#194;&#183; Path" d="M26 19V27.1667L30.6667 29.5M37.6667 26C37.6667 29.0942 36.4375 32.0617 34.2496 34.2496C32.0617 36.4375 29.0942 37.6667 26 37.6667C22.9058 37.6667 19.9383 36.4375 17.7504 34.2496C15.5625 32.0617 14.3333 29.0942 14.3333 26C14.3333 22.9058 15.5625 19.9383 17.7504 17.7504C19.9383 15.5625 22.9058 14.3333 26 14.3333C29.0942 14.3333 32.0617 15.5625 34.2496 17.7504C36.4375 19.9383 37.6667 22.9058 37.6667 26Z" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_110">
+<rect width="52" height="52" fill="white"/>
+</clipPath>
+<clipPath id="clip1_0_110">
+<rect width="28" height="28" fill="white" transform="translate(12 12)"/>
+</clipPath>
+</defs>
+</svg>

@@ -1,0 +1,101 @@
+.navbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: 100px;
+  padding: 0 24px;
+  background: #f7f7f8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.navbar__main {
+  display: flex;
+  align-items: center;
+  gap: 56px;
+}
+
+.navbar__brand {
+  display: flex;
+  align-items: center;
+}
+
+.navbar__logo {
+  position: relative;
+  width: 63px;
+  height: 49px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.navbar__logo img {
+  position: absolute;
+  height: 100%;
+  width: 138.27%;
+  max-width: none;
+  left: -18.17%;
+  top: 1.83%;
+}
+
+.navbar__name {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--color1);
+}
+
+.navbar__links {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+}
+
+.navbar__links a {
+  font-size: 19px;
+  font-weight: 800;
+  color: #000;
+  transition: color 0.15s;
+}
+
+.navbar__links a:hover,
+.navbar__links a.active {
+  color: var(--color1);
+}
+
+.navbar__login {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--color1);
+}
+
+@media (max-width: 900px) {
+  .navbar {
+    padding: 0 12px;
+  }
+  .navbar__main {
+    gap: 16px;
+  }
+  .navbar__name {
+    font-size: 24px;
+  }
+  .navbar__links {
+    gap: 14px;
+  }
+  .navbar__links a,
+  .navbar__login {
+    font-size: 14px;
+  }
+  .navbar__login img {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (max-width: 640px) {
+  .navbar__links {
+    display: none;
+  }
+}

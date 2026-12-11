@@ -1,0 +1,172 @@
+/* مقاسات مأخوذة مباشرة من Figma (إطار 1440 × 1024) */
+.services-page {
+  background: #192c4a;
+  min-height: 100vh;
+  padding-top: 28px;
+  padding-bottom: 80px;
+  font-family: "Cairo", sans-serif;
+  color: #fff;
+}
+
+/* بانر الطوارئ: 1335×162، ينزل 28px تحت الهيدر */
+.svc-sos {
+  position: relative;
+  box-sizing: border-box;
+  width: calc(100% - 105px);
+  max-width: 1335px;
+  height: 162px;
+  margin:0 auto;
+  background: #fff;
+  border-radius: 15px;
+  overflow: hidden;
+}
+.svc-sos h2 {
+  position: absolute;
+  top: 0;
+  right: 28px;
+  margin: 0;
+  color: #172b4d;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 48px;
+}
+.svc-sos p {
+  position: absolute;
+  top: 55px;
+  right: 24px;
+  margin: 0;
+  color: #667085;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 32px;
+}
+.svc-sos button {
+  position: absolute;
+  top: 98px;
+  left: 96px;
+  right: 94px;
+  height: 51px;
+  border: 0;
+  border-radius: 15px;
+  background: #e63946;
+  color: #fff;
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.svc-sos button:hover {
+  background: #d12f3c;
+}
+
+/* العنوان: يبدأ y=310 (بعد البانر بـ 20px) */
+.svc-title {
+  height: 120px;
+  margin: 20px 0 0;
+  text-align: center;
+  color: #e63946;
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 102px;
+}
+.svc-subtitle {
+  height: 45px;
+  margin: 0 0 71px;
+  text-align: center;
+  font-size: 24px;
+  line-height: 38px;
+}
+.svc-error {
+  text-align: center;
+  color: #ffb4ba;
+  margin: -40px 0 24px;
+}
+
+/* الكروت: 250×180، الفجوة الأفقية 32 والرأسية 33 */
+.svc-grid {
+  direction: ltr; /* ترتيب بصري زي Figma */
+  display: grid;
+  grid-template-columns: repeat(4, 250px);
+  column-gap: 32px;
+  row-gap: 33px;
+  justify-content: center;
+  padding: 0 16px;
+}
+.svc-card {
+  position: relative;
+  direction: rtl;
+  box-sizing: border-box;
+  width: 250px;
+  height: 180px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid rgba(229, 234, 240, 0.35);
+  background: rgba(255, 255, 255, 0.03);
+  color: #e5eaf0;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.svc-img {
+  flex: none;
+  height: 90px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.svc-img img {
+  display: block;
+  object-fit: contain;
+}
+.svc-name {
+  flex: none;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 32px;
+}
+.svc-sub {
+  flex: none;
+  font-size: 13px;
+  line-height: 20px;
+}
+.svc-check {
+  display: none;
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 61px;
+  height: 35px;
+}
+
+.svc-card:hover:not(:disabled),
+.svc-card:focus-visible {
+  background: #fdecec;
+  border: 2px solid #e63946;
+  color: #192c4a;
+  outline: none;
+}
+.svc-card:hover:not(:disabled) .svc-check,
+.svc-card:focus-visible .svc-check {
+  display: block;
+}
+.svc-card.is-missing {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (max-width: 1200px) {
+  .svc-grid { grid-template-columns: repeat(2, 250px); }
+  .svc-title { font-size: 44px; height: auto; line-height: 1.5; margin-top: 40px; }
+  .svc-subtitle { height: auto; margin-bottom: 40px; }
+}
+@media (max-width: 600px) {
+  .svc-grid { grid-template-columns: 250px; }
+  .svc-sos h2 { font-size: 24px; }
+  .svc-sos p { font-size: 15px; }
+  .svc-sos button { left: 24px; right: 24px; }
+}

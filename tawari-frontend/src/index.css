@@ -1,0 +1,50 @@
+:root {
+  --color1: #e63946; /* الأحمر الأساسي */
+  --color2: #172b4d; /* الأزرق الغامق */
+  --card: #192c4a;
+  --pink: #fff0f1;
+  --muted: #66758c;
+  --ink: #19243a;
+  --soft: #f4f7fb;
+  --footer: #10264a;
+  --gray-text: #a3adba;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  direction: rtl;
+}
+
+body {
+  font-family: 'Cairo', system-ui, sans-serif;
+  background: #fff;
+  color: var(--ink);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+ul {
+  list-style: none;
+}

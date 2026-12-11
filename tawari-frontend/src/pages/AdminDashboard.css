@@ -1,0 +1,23 @@
+/* لوحة تحكم الإدارة: كروت الجهات */
+.ad__sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 22px; }
+.ad__sum > div { background: #243957; border: 1px solid rgba(58, 80, 111, .7); border-radius: 16px; padding: 14px 18px; text-align: right; }
+.ad__sum b { display: block; font-size: 34px; line-height: 46px; }
+.ad__sum span { color: #b8c5d6; font-weight: 600; }
+.ad__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.ad__card { background: #243957; border: 1px solid rgba(58, 80, 111, .7); border-radius: 16px; padding: 16px; text-align: right; color: #fff; transition: border-color .15s, transform .15s; }
+.ad__card:hover { border-color: var(--color1, #e63946); transform: translateY(-2px); }
+.ad__top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.ad__top img { width: 64px; height: 56px; object-fit: contain; background: #fff; border-radius: 12px; padding: 4px; }
+.ad__noimg { width: 64px; height: 56px; border-radius: 12px; background: #35506f; }
+.ad__top h2 { font-size: 19px; font-weight: 800; margin: 0; }
+.ad__total b { font-size: 40px; line-height: 50px; display: block; }
+.ad__total span { color: #b8c5d6; font-size: 14px; font-weight: 600; }
+.ad__row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.ad__chip { border-radius: 12px; padding: 8px 4px; text-align: center; }
+.ad__chip b { display: block; font-size: 22px; line-height: 28px; }
+.ad__chip span { font-size: 12px; font-weight: 700; }
+.ad__chip--ok { background: #227049; color: #d1ffe2; }
+.ad__chip--wait { background: #6746a0; color: #e7d8ff; }
+.ad__chip--prog { background: #155b90; color: #bde5ff; }
+@media (max-width: 1200px) { .ad__grid { grid-template-columns: repeat(2, 1fr); } .ad__sum { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .ad__grid, .ad__sum { grid-template-columns: 1fr; } }

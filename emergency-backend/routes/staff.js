@@ -1,0 +1,403 @@
+const express = require('express');
+const pool = require('../db');
+const requireStaff = require('../middleware/requireStaff');
+const { recalcPriority } = require('../priority');
+const { notifyReport } = require('../notify');
+
+const router = express.Router();
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALL_STATUSES = ['received', 'under_review', 'in_progress', 'resolved', 'closed', 'merged', 'rejected', 'reopened'];
+const ACTIVE = ['received', 'under_review', 'in_progress', 'reopened'];
+
+const STATUS_AR = {
+  received: 'تم استلام بلاغك',
+  under_review: 'بلاغك قيد المراجعة',
+  in_progress: 'جاري التعامل مع بلاغك',
+  resolved: 'تم حل بلاغك',
+  closed: 'تم إغلاق بلاغك',
+  rejected: 'تم رفض بلاغك',
+  reopened: 'تم إعادة فتح بلاغك',
+};
+
+// الانتقالات المسموحة للموظف (الدمج بيتعمل من مسار الدمج بس)
+const TRANSITIONS = {
+  received: ['under_review', 'in_progress', 'resolved', 'rejected'],
+  under_review: ['in_progress', 'resolved', 'rejected'],
+  in_progress: ['resolved', 'rejected'],
+  reopened: ['under_review', 'in_progress', 'resolved', 'rejected'],
+  resolved: ['closed'],
+  closed: [],
+  rejected: [],
+  merged: [],
+};
+
+// 1) بلاغات جهة الموظف مرتبة بالأولوية
+router.get('/reports', requireStaff, async (req, res) => {
+  try {
+    const params = [req.staff.agency_id];
+    let statusSql = `AND r.status IN ('received','under_review','in_progress','reopened')`;
+    if (req.query.status) {
+      if (!ALL_STATUSES.includes(req.query.status)) {
+        return res.status(400).json({ error: 'الحالة غير صحيحة' });
+      }
+      params.push(req.query.status);
+      statusSql = `AND r.status = $${params.length}`;
+    }
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 100);
+    const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+    params.push(limit, offset);
+
+    const result = await pool.query(
+      `SELECT r.id, r.tracking_code, r.status, r.priority_score, r.priority_level,
+              r.is_sos, r.reporters_count, r.description, r.address_text,
+              r.latitude, r.longitude, r.created_at,
+              COALESCE((SELECT json_agg(st.title_ar)
+                          FROM report_selected_subtypes rs
+                          JOIN agency_subtypes st ON st.id = rs.subtype_id
+                         WHERE rs.report_id = r.id), '[]') AS subtypes
+         FROM reports r
+        WHERE r.agency_id = $1 AND r.deleted_at IS NULL ${statusSql}
+        ORDER BY r.is_sos DESC, r.priority_score DESC, r.created_at ASC
+        LIMIT $${params.length - 1} OFFSET $${params.length}`,
+      params
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
+// 2) تفاصيل بلاغ
+router.get('/reports/:id', requireStaff, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) {
+    return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
+  }
+  try {
+    const rep = await pool.query(
+      `SELECT r.id, r.tracking_code, r.status, r.priority_score, r.priority_level,
+              r.is_sos, r.is_unknown_subtype, r.reporters_count, r.description,
+              r.address_text, r.latitude, r.longitude, r.rejection_reason,
+              r.master_report_id, r.created_at, r.resolved_at,
+              u.full_name AS reporter_name, u.phone AS reporter_phone
+         FROM reports r
+         LEFT JOIN users u ON u.id = r.user_id
+        WHERE r.id = $1 AND r.agency_id = $2 AND r.deleted_at IS NULL`,
+      [req.params.id, req.staff.agency_id]
+    );
+    const r = rep.rows[0];
+    if (!r) return res.status(404).json({ error: 'البلاغ غير موجود' });
+
+    const subtypes = await pool.query(
+      `SELECT st.title_ar FROM report_selected_subtypes rs
+         JOIN agency_subtypes st ON st.id = rs.subtype_id
+        WHERE rs.report_id = $1`,
+      [r.id]
+    );
+    const history = await pool.query(
+      `SELECT h.status, h.notes, h.created_at, u.full_name AS changed_by_name
+         FROM report_status_history h
+         LEFT JOIN users u ON u.id = h.changed_by
+        WHERE h.report_id = $1 ORDER BY h.created_at`,
+      [r.id]
+    );
+    const merged = await pool.query(
+      `SELECT id, tracking_code, created_at FROM reports
+        WHERE master_report_id = $1 ORDER BY created_at`,
+      [r.id]
+    );
+    res.json({
+      ...r,
+      subtypes: subtypes.rows.map((s) => s.title_ar),
+      history: history.rows,
+      merged_reports: merged.rows,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
+// 3) تغيير حالة البلاغ
+router.patch('/reports/:id/status', requireStaff, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) {
+    return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
+  }
+  const newStatus = req.body.status;
+  const notes = req.body.notes ? String(req.body.notes).trim().slice(0, 1000) : null;
+  const reason = req.body.rejection_reason ? String(req.body.rejection_reason).trim().slice(0, 1000) : null;
+
+  if (!ALL_STATUSES.includes(newStatus) || newStatus === 'merged' || newStatus === 'reopened') {
+    return res.status(400).json({ error: 'الحالة غير مسموحة' });
+  }
+  if (newStatus === 'rejected' && !reason) {
+    return res.status(400).json({ error: 'سبب الرفض مطلوب' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const cur = await client.query(
+      `SELECT id, tracking_code, status FROM reports
+        WHERE id = $1 AND agency_id = $2 AND deleted_at IS NULL FOR UPDATE`,
+      [req.params.id, req.staff.agency_id]
+    );
+    const rep = cur.rows[0];
+    if (!rep) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'البلاغ غير موجود' });
+    }
+
+    const allowed = TRANSITIONS[rep.status] || [];
+    if (!allowed.includes(newStatus)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        error: 'تغيير الحالة ده غير مسموح',
+        current_status: rep.status,
+        allowed,
+      });
+    }
+
+    await client.query(
+      `UPDATE reports
+          SET status = $1::varchar,
+              rejection_reason = COALESCE($2::text, rejection_reason),
+              resolved_at = CASE WHEN $1::varchar = 'resolved' THEN NOW() ELSE resolved_at END
+        WHERE id = $3::uuid`,
+      [newStatus, newStatus === 'rejected' ? reason : null, rep.id]
+    );
+
+    await client.query(
+      `INSERT INTO report_status_history (report_id, status, notes, changed_by)
+       VALUES ($1, $2, $3, $4)`,
+      [rep.id, newStatus, newStatus === 'rejected' ? reason : notes, req.staff.id]
+    );
+
+    const body =
+      newStatus === 'rejected'
+        ? `بلاغ ${rep.tracking_code}: ${reason}`
+        : `بلاغ ${rep.tracking_code}${notes ? ': ' + notes : ''}`;
+    await notifyReport(client, rep.id, STATUS_AR[newStatus], body);
+
+    await client.query('COMMIT');
+    res.json({ tracking_code: rep.tracking_code, status: newStatus });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  } finally {
+    client.release();
+  }
+});
+
+// 4) دمج بلاغ مكرر في بلاغ رئيسي
+router.post('/reports/:id/merge', requireStaff, async (req, res) => {
+  const childId = req.params.id;
+  const masterId = req.body.master_id;
+  if (!UUID_RE.test(childId) || !UUID_RE.test(String(masterId))) {
+    return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
+  }
+  if (childId === masterId) {
+    return res.status(400).json({ error: 'مينفعش تدمج البلاغ في نفسه' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(
+      `SELECT id, tracking_code, status, user_id, master_report_id
+         FROM reports
+        WHERE id = ANY($1::uuid[]) AND agency_id = $2 AND deleted_at IS NULL
+        ORDER BY id FOR UPDATE`,
+      [[childId, masterId], req.staff.agency_id]
+    );
+    if (found.rows.length !== 2) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'واحد من البلاغين مش موجود في جهتك' });
+    }
+    const child = found.rows.find((r) => r.id === childId);
+    const master = found.rows.find((r) => r.id === masterId);
+
+    if (!ACTIVE.includes(master.status) || master.master_report_id) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'البلاغ الرئيسي مقفول أو متدمج في بلاغ تاني' });
+    }
+    if (!ACTIVE.includes(child.status)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'البلاغ ده مقفول أو متدمج بالفعل' });
+    }
+
+    // البلاغات اللي كانت متدمجة في البلاغ ده تتنقل للرئيسي
+    await client.query(
+      'UPDATE reports SET master_report_id = $1 WHERE master_report_id = $2',
+      [master.id, child.id]
+    );
+    await client.query(
+      `UPDATE reports SET status = 'merged', master_report_id = $1 WHERE id = $2`,
+      [master.id, child.id]
+    );
+
+    // صاحب البلاغ المدموج ومنضميه يبقوا متابعين للرئيسي
+    await client.query(
+      `INSERT INTO report_followers (report_id, user_id)
+       SELECT $1::uuid, x.user_id FROM (
+         SELECT user_id FROM report_followers WHERE report_id = $2::uuid
+         UNION
+         SELECT user_id FROM reports WHERE id = $2::uuid
+       ) x
+       WHERE x.user_id IS NOT NULL
+         AND x.user_id IS DISTINCT FROM $3::uuid
+       ON CONFLICT DO NOTHING`,
+      [master.id, child.id, master.user_id]
+    );
+
+    await client.query(
+      `INSERT INTO report_status_history (report_id, status, notes, changed_by)
+       VALUES ($1, 'merged', $2, $3)`,
+      [child.id, `تم دمج البلاغ في ${master.tracking_code}`, req.staff.id]
+    );
+
+    await notifyReport(
+      client,
+      child.id,
+      'تم دمج بلاغك',
+      `بلاغ ${child.tracking_code} اتدمج مع بلاغ ${master.tracking_code} لنفس المشكلة، وهتتابع حالته من البلاغ الرئيسي`
+    );
+
+    await recalcPriority(client, master.id);
+    const out = await client.query(
+      'SELECT tracking_code, reporters_count, priority_level FROM reports WHERE id = $1',
+      [master.id]
+    );
+
+    await client.query('COMMIT');
+    res.json({ message: 'تم دمج البلاغ', master: out.rows[0] });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  } finally {
+    client.release();
+  }
+});
+
+// 7) إحصائيات لوحة التحكم
+router.get('/stats', requireStaff, async (req, res) => {
+  try {
+    const asked = parseInt(req.query.days, 10);
+    const days = [7, 30, 90].includes(asked) ? asked : 30;
+    const aid = req.staff.agency_id;
+
+    const counts = await pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE created_at >= now() - make_interval(days => $2))::int AS new_cur,
+         COUNT(*) FILTER (WHERE created_at <  now() - make_interval(days => $2)
+                            AND created_at >= now() - make_interval(days => $2 * 2))::int AS new_prev,
+         COUNT(*) FILTER (WHERE status IN ('under_review','in_progress','reopened')
+                            AND created_at >= now() - make_interval(days => $2))::int AS prog_cur,
+         COUNT(*) FILTER (WHERE status IN ('under_review','in_progress','reopened')
+                            AND created_at <  now() - make_interval(days => $2)
+                            AND created_at >= now() - make_interval(days => $2 * 2))::int AS prog_prev,
+         COUNT(*) FILTER (WHERE status IN ('resolved','closed')
+                            AND created_at >= now() - make_interval(days => $2))::int AS done_cur,
+         COUNT(*) FILTER (WHERE status IN ('resolved','closed')
+                            AND created_at <  now() - make_interval(days => $2)
+                            AND created_at >= now() - make_interval(days => $2 * 2))::int AS done_prev
+         FROM reports
+        WHERE agency_id = $1 AND deleted_at IS NULL AND status <> 'merged'`,
+      [aid, days]
+    );
+
+    let rating = { avg: null, prev: null, count: 0 };
+    try {
+      const r = await pool.query(
+        `SELECT AVG(f.rating) FILTER (WHERE f.created_at >= now() - make_interval(days => $2))::float AS cur,
+                AVG(f.rating) FILTER (WHERE f.created_at <  now() - make_interval(days => $2)
+                                        AND f.created_at >= now() - make_interval(days => $2 * 2))::float AS prev,
+                COUNT(*)::int AS n
+           FROM report_feedback f JOIN reports r ON r.id = f.report_id
+          WHERE r.agency_id = $1`,
+        [aid, days]
+      );
+      rating = { avg: r.rows[0].cur, prev: r.rows[0].prev, count: r.rows[0].n };
+    } catch {
+      // جدول التقييمات مش موجود لسه
+    }
+
+    const daily = await pool.query(
+      `SELECT to_char(d::date, 'YYYY-MM-DD') AS day, COALESCE(c.n, 0)::int AS n
+         FROM generate_series((now() - make_interval(days => $2 - 1))::date, now()::date, interval '1 day') d
+         LEFT JOIN (SELECT created_at::date AS day, COUNT(*) AS n
+                      FROM reports
+                     WHERE agency_id = $1 AND deleted_at IS NULL
+                       AND created_at >= (now() - make_interval(days => $2 - 1))::date
+                     GROUP BY 1) c ON c.day = d::date
+        ORDER BY d`,
+      [aid, days]
+    );
+
+    const types = await pool.query(
+      `SELECT COALESCE(st.title_ar, 'غير محدد') AS name, COUNT(DISTINCT r.id)::int AS n
+         FROM reports r
+         LEFT JOIN report_selected_subtypes rs ON rs.report_id = r.id
+         LEFT JOIN agency_subtypes st ON st.id = rs.subtype_id
+        WHERE r.agency_id = $1 AND r.deleted_at IS NULL AND r.status <> 'merged'
+          AND r.created_at >= now() - make_interval(days => $2)
+        GROUP BY 1 ORDER BY n DESC`,
+      [aid, days]
+    );
+
+    const hotspots = await pool.query(
+      `SELECT tracking_code, latitude, longitude, priority_level
+         FROM reports
+        WHERE agency_id = $1 AND deleted_at IS NULL AND status <> 'merged'
+          AND created_at >= now() - make_interval(days => $2)
+        ORDER BY created_at DESC LIMIT 15`,
+      [aid, days]
+    );
+
+    const recent = await pool.query(
+      `SELECT r.id, r.tracking_code, r.status, r.priority_level, r.address_text, r.created_at,
+              COALESCE((SELECT json_agg(st.title_ar)
+                          FROM report_selected_subtypes rs
+                          JOIN agency_subtypes st ON st.id = rs.subtype_id
+                         WHERE rs.report_id = r.id), '[]') AS subtypes
+         FROM reports r
+        WHERE r.agency_id = $1 AND r.deleted_at IS NULL AND r.status <> 'merged'
+        ORDER BY r.created_at DESC LIMIT 5`,
+      [aid]
+    );
+
+    const cnt = (extra, params) =>
+      `SELECT COUNT(*) FILTER (WHERE status <> 'merged')::int AS total,
+              COUNT(*) FILTER (WHERE status IN ('received','under_review','reopened'))::int AS pending,
+              COUNT(*) FILTER (WHERE status = 'in_progress')::int AS in_progress,
+              COUNT(*) FILTER (WHERE status IN ('resolved','closed'))::int AS resolved
+         FROM reports WHERE agency_id = $1 AND deleted_at IS NULL ${extra}`;
+    const overall = await pool.query(cnt('', 1), [aid]);
+    const windowed = await pool.query(cnt(`AND created_at >= now() - make_interval(days => $2)`, 2), [aid, days]);
+
+    const c = counts.rows[0];
+    res.json({
+      days,
+      totals: {
+        new: { value: c.new_cur, prev: c.new_prev },
+        in_progress: { value: c.prog_cur, prev: c.prog_prev },
+        resolved: { value: c.done_cur, prev: c.done_prev },
+      },
+      overall: overall.rows[0],
+      window: windowed.rows[0],
+      rating,
+      daily: daily.rows,
+      types: types.rows,
+      hotspots: hotspots.rows,
+      recent: recent.rows,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
+module.exports = router;
