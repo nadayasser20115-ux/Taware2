@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { API_BASE } from "../api";
 
 import medical from "../assets/services-medical.png";
 import gas from "../assets/services-gas.png";
@@ -40,7 +41,7 @@ export default function Services() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/agencies")
+    fetch(`${API_BASE}/api/agencies`)
       .then((r) => {
         if (!r.ok) throw new Error("bad response");
         return r.json();

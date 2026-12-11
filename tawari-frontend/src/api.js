@@ -1,4 +1,6 @@
 const KEY = 'tawari_token'
+// عنوان الباك اند بعد النشر (VITE_API_URL). على جهازك بيفضل فاضي وبيشتغل عن طريق الـ proxy
+export const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
 export const getToken = () => localStorage.getItem(KEY) || sessionStorage.getItem(KEY)
 // remember = true: يفضل مسجّل دخول بعد قفل المتصفح، false: لحد ما تقفلي التبويب
 export const setToken = (t, remember = true) => {
@@ -14,7 +16,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (token) headers.Authorization = `Bearer ${token}`
   let res
   try {
-    res = await fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
+    res = await fetch(`${API_BASE}/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
   } catch {
     throw new Error('تعذر الاتصال بالسيرفر، تأكد إنه شغّال')
   }
