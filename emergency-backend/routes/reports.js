@@ -10,6 +10,14 @@ const router = express.Router();
 const CLOSED = ['resolved', 'closed', 'merged', 'rejected'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// رقم موبايل مصري (01[0/1/2/5] + 8 أرقام) — بيقبل +20 و0020 ومسافات، وبيرجّعه بصيغة 01xxxxxxxxx
+function normalizeEgyptMobile(v) {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.startsWith('0020')) d = `0${d.slice(4)}`;
+  else if (d.startsWith('20') && d.length === 12) d = `0${d.slice(2)}`;
+  return /^01[0125]\d{8}$/.test(d) ? d : null;
+}
+
 function validCoords(lat, lng) {
   return (
     Number.isFinite(lat) && Number.isFinite(lng) &&
@@ -114,7 +122,14 @@ async function createReport(req, res, forceSos) {
     // بيانات التواصل للزائر (SOS بدون حساب) — اختيارية
     let guestName = null;
     let guestPhone = null;
-    if (!userId) {
+    if (isSos) {
+      // SOS: رقم الموبايل إجباري (للمسجّل والزائر) عشان الجهة تتواصل
+      guestPhone = normalizeEgyptMobile(b.guest_phone ?? b.phone);
+      if (!guestPhone) {
+        return res.status(400).json({ error: 'رقم الموبايل مطلوب وبصيغة مصرية صحيحة (مثال: 01012345678)' });
+      }
+      if (!userId) guestName = b.guest_name ? String(b.guest_name).trim().slice(0, 100) : null;
+    } else if (!userId) {
       guestName = b.guest_name ? String(b.guest_name).trim().slice(0, 100) : null;
       guestPhone = b.guest_phone ? String(b.guest_phone).trim().slice(0, 30) : null;
       if (guestPhone && !/^\+?[0-9\s\-]{7,20}$/.test(guestPhone)) {
@@ -312,21 +327,10 @@ router.get('/track/:code', requireAuth, async (req, res) => {
     if (!r) return res.status(404).json({ error: 'البلاغ غير موجود' });
 
     // مين يقدر يشوف البلاغ: صاحبه، المنضمين، موظف نفس الجهة، الأدمن
-    // موظف الجهة بيتأكد من الداتابيز إن حسابه لسه معتمد (الموقوف/المرفوض توكنه القديم ما يفتحش بلاغات الجهة)
-    let staffOk = false;
-    if (req.user.role === 'agency_staff') {
-      const st = await pool.query(
-        `SELECT 1 FROM users
-          WHERE id = $1 AND role = 'agency_staff' AND is_active = TRUE
-            AND deleted_at IS NULL AND agency_id = $2`,
-        [req.user.id, r.agency_id]
-      );
-      staffOk = st.rows.length > 0;
-    }
     let allowed =
       req.user.role === 'admin' ||
       r.user_id === req.user.id ||
-      staffOk;
+      (req.user.role === 'agency_staff' && req.user.agency_id === r.agency_id);
     if (!allowed) {
       const f = await pool.query(
         'SELECT 1 FROM report_followers WHERE report_id = $1 AND user_id = $2',

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { API_BASE } from "../api";
+import { useAuth } from "../auth";
 
 import medical from "../assets/services-medical.png";
 import gas from "../assets/services-gas.png";
@@ -36,6 +37,7 @@ function agencyNames(a) {
 
 export default function Services() {
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
   const [agencies, setAgencies] = useState(null); // null = جاري التحميل
   const [error, setError] = useState(false);
 
@@ -64,16 +66,22 @@ export default function Services() {
   const findAgency = (card) =>
     agencies ? agencies.find((a) => card.match.test(agencyNames(a))) : null;
 
+  // الخدمات الـ8 محتاجة حساب: الزائر يتحوّل لتسجيل الدخول / إنشاء حساب ويرجع لنفس الخدمة
   const choose = (card) => {
     const agency = findAgency(card);
-    if (!agency) return;
-    navigate(`/report?agency=${agency.id}`);
+    if (!agency || authLoading) return;
+    const to = `/report?agency=${agency.id}`;
+    if (!user) {
+      navigate("/login", {
+        state: { from: to, notice: "سجّل دخولك أو أنشئ حسابًا لتقديم بلاغ، وهترجع لنفس الخدمة بعد التسجيل." },
+      });
+      return;
+    }
+    navigate(to);
   };
 
-  const sos = () => {
-    const fireAgency = findAgency(CARDS.find((c) => c.key === "fire"));
-    navigate(fireAgency ? `/report?agency=${fireAgency.id}&sos=1` : "/report?sos=1");
-  };
+  // SOS مفتوح للجميع: صفحة لوحدها (نوع الحالة + الموبايل + الموقع)
+  const sos = () => navigate("/sos");
 
   return (
     <div className="services-page" dir="rtl">

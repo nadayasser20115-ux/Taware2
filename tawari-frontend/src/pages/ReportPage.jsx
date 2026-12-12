@@ -79,7 +79,12 @@ export default function ReportPage() {
 
   // الـ SOS مفتوح للزوار، والبلاغ العادي بيطلب تسجيل دخول عند الإرسال (والسيرفر بيتحقق برضه)
   if (loading) return <main className="rf" />
+  if (isSos) return <Navigate to="/sos" replace />
   if (!agencyId) return <Navigate to="/services" replace />
+  // البلاغ العادي محتاج حساب من أول الصفحة (والسيرفر بيتحقق برضه)
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname + location.search, notice: 'سجّل دخولك أو أنشئ حسابًا لتقديم بلاغ، وهترجع لنفس الخدمة بعد التسجيل.' }} />
+  }
 
   const hasLoc = lat !== '' && lng !== '' && !Number.isNaN(Number(lat)) && !Number.isNaN(Number(lng))
   const locInEgypt = hasLoc && isInEgypt(Number(lat), Number(lng))
