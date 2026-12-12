@@ -166,13 +166,18 @@ export default function ReportPage() {
       setDups(null)
       // الصورة بتترفع للسيرفر مع البلاغ وتظهر للجهة. لو فشلت البلاغ نفسه بيفضل متسجّل.
       let photoStatus = photo ? 'failed' : 'none'
+      let photoError = ''
+      if (photo && !data.report?.id) photoError = 'السيرفر ما رجّعش رقم البلاغ'
       if (photo && data.report?.id) {
         try {
           await uploadReportImage(data.report.id, await shrinkImage(photo))
           photoStatus = 'ok'
-        } catch { /* هنبلّغ المستخدم تحت */ }
+        } catch (pe) {
+          photoError = pe.message || ''
+          console.error('photo upload failed:', pe)
+        }
       }
-      setDone({ code: data.report.tracking_code, at: new Date(data.report.created_at || Date.now()), joined: false, photoStatus })
+      setDone({ code: data.report.tracking_code, at: new Date(data.report.created_at || Date.now()), joined: false, photoStatus, photoError })
     } catch (e) {
       setError(e.message)
     } finally {
@@ -245,7 +250,7 @@ export default function ReportPage() {
             </div>
           </div>
           {done.photoStatus === 'ok' && <div className="rf-banner">تم رفع الصورة مع البلاغ وهتظهر للجهة <Icon name="info" size={30} /></div>}
-          {done.photoStatus === 'failed' && <div className="rf__err" style={{ maxWidth: 900, margin: '0 auto 20px' }}>البلاغ اتبعت، لكن الصورة ما اترفعتش. تقدر توضّح المشكلة في وصف البلاغ.</div>}
+          {done.photoStatus === 'failed' && <div className="rf__err" style={{ maxWidth: 900, margin: '0 auto 20px' }}>البلاغ اتبعت، لكن الصورة ما اترفعتش{done.photoError ? ` (السبب: ${done.photoError})` : ''}. تقدر توضّح المشكلة في وصف البلاغ.</div>}
           <div className="rf-banner">
             {user
               ? <>يمكنك متابعة حالة البلاغ من خلال صفحة متابعة البلاغ <Icon name="info" size={30} /></>
