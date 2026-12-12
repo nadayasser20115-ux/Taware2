@@ -1,0 +1,27 @@
+import { useEffect, useState } from 'react'
+import { fetchReportImageUrl } from '../api'
+
+// صورة بلاغ محمية: بتتحمّل بالتوكن وبتتعرض، والضغط عليها بيفتحها كبيرة
+export default function AuthImage({ reportId, alt = 'صورة البلاغ' }) {
+  const [url, setUrl] = useState(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    let made = null
+    setUrl(null)
+    setFailed(false)
+    fetchReportImageUrl(reportId)
+      .then((u) => { made = u; if (alive) setUrl(u); else URL.revokeObjectURL(u) })
+      .catch(() => { if (alive) setFailed(true) })
+    return () => { alive = false; if (made) URL.revokeObjectURL(made) }
+  }, [reportId])
+
+  if (failed) return <p className="meta">تعذر تحميل صورة البلاغ.</p>
+  if (!url) return <p className="meta">جاري تحميل الصورة...</p>
+  return (
+    <a href={url} target="_blank" rel="noreferrer" title="اضغط لفتح الصورة كبيرة">
+      <img src={url} alt={alt} style={{ maxWidth: '100%', maxHeight: 360, borderRadius: 12, border: '1px solid #d5dbe6', display: 'block' }} />
+    </a>
+  )
+}

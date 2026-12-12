@@ -100,6 +100,14 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
       console.error(nErr.message);
     }
 
+    let hasImage = false;
+    try {
+      const im = await pool.query('SELECT 1 FROM report_images WHERE report_id = $1', [r.id]);
+      hasImage = im.rows.length > 0;
+    } catch {
+      // جدول الصور لسه ما اتعملش (batch-11-images.sql)
+    }
+
     const subtypes = await pool.query(
       `SELECT st.title_ar FROM report_selected_subtypes rs
          JOIN agency_subtypes st ON st.id = rs.subtype_id
@@ -120,6 +128,7 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
     );
     res.json({
       ...r,
+      has_image: hasImage,
       subtypes: subtypes.rows.map((s) => s.title_ar),
       history: history.rows,
       merged_reports: merged.rows,

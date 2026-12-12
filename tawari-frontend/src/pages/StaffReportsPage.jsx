@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
+import AuthImage from '../components/AuthImage'
 import { api, STATUS_AR, PRIORITY_AR, TRANSITIONS } from '../api'
 import { useAuth } from '../auth'
 import './Pages.css'
@@ -143,6 +144,12 @@ export default function StaffReportsPage() {
                   فتح على الخريطة
                 </a>
               </p>
+              {detail.has_image && (
+                <div style={{ margin: '10px 0' }}>
+                  <p className="meta" style={{ marginBottom: 6 }}>صورة من المبلّغ:</p>
+                  <AuthImage reportId={detail.id} />
+                </div>
+              )}
               {detail.reporter_name && <p className="meta">المبلّغ: {detail.reporter_name} {detail.reporter_phone && <span dir="ltr">({detail.reporter_phone})</span>}</p>}
               {detail.merged_reports?.length > 0 && (
                 <p className="meta">بلاغات مدموجة: {detail.merged_reports.map((m) => m.tracking_code).join('، ')}</p>

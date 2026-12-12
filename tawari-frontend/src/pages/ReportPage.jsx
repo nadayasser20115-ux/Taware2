@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { EGYPT_OUT_MSG, isInEgypt } from '../egypt'
-import { api } from '../api'
+import { api, uploadReportImage } from '../api'
 import { useAuth } from '../auth'
 import Icon from '../components/Icons'
 import { LoadingModal } from '../components/Modal'
@@ -31,6 +31,25 @@ function Steps({ now }) {
 // حدود الخريطة الافتراضية = مصر كلها
 const EGYPT_BBOX = '24.7,21.9,37.0,31.8'
 const DRAFT_KEY = 'tawari_report_draft'
+// بنصغّر الصورة قبل الرفع (أقصى ضلع 1600) وبنحوّلها JPEG عشان الرفع يبقى سريع وخفيف
+function shrinkImage(dataUrl, maxSide = 1600) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      const k = Math.min(1, maxSide / Math.max(img.width, img.height))
+      const c = document.createElement('canvas')
+      c.width = Math.max(1, Math.round(img.width * k))
+      c.height = Math.max(1, Math.round(img.height * k))
+      const ctx = c.getContext('2d')
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, c.width, c.height)
+      ctx.drawImage(img, 0, 0, c.width, c.height)
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error('تعذر تجهيز الصورة'))), 'image/jpeg', 0.82)
+    }
+    img.onerror = () => reject(new Error('الصورة غير صالحة'))
+    img.src = dataUrl
+  })
+}
 const readDraft = (agencyId) => {
   try {
     const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null')
@@ -145,7 +164,15 @@ export default function ReportPage() {
       })
       sessionStorage.removeItem(DRAFT_KEY)
       setDups(null)
-      setDone({ code: data.report.tracking_code, at: new Date(data.report.created_at || Date.now()), joined: false })
+      // الصورة بتترفع للسيرفر مع البلاغ وتظهر للجهة. لو فشلت البلاغ نفسه بيفضل متسجّل.
+      let photoStatus = photo ? 'failed' : 'none'
+      if (photo && data.report?.id) {
+        try {
+          await uploadReportImage(data.report.id, await shrinkImage(photo))
+          photoStatus = 'ok'
+        } catch { /* هنبلّغ المستخدم تحت */ }
+      }
+      setDone({ code: data.report.tracking_code, at: new Date(data.report.created_at || Date.now()), joined: false, photoStatus })
     } catch (e) {
       setError(e.message)
     } finally {
@@ -217,6 +244,8 @@ export default function ReportPage() {
               <span><small>وقت الارسال</small><strong style={{ direction: 'rtl' }}>{fmtTime(done.at)}</strong></span>
             </div>
           </div>
+          {done.photoStatus === 'ok' && <div className="rf-banner">تم رفع الصورة مع البلاغ وهتظهر للجهة <Icon name="info" size={30} /></div>}
+          {done.photoStatus === 'failed' && <div className="rf__err" style={{ maxWidth: 900, margin: '0 auto 20px' }}>البلاغ اتبعت، لكن الصورة ما اترفعتش. تقدر توضّح المشكلة في وصف البلاغ.</div>}
           <div className="rf-banner">
             {user
               ? <>يمكنك متابعة حالة البلاغ من خلال صفحة متابعة البلاغ <Icon name="info" size={30} /></>

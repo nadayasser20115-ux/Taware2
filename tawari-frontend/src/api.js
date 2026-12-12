@@ -49,3 +49,31 @@ export const TRANSITIONS = {
   reopened: ['under_review', 'in_progress', 'resolved', 'rejected'],
   resolved: ['closed'],
 }
+
+// رفع صورة بلاغ (blob من نوع image/jpeg أو image/png)
+export async function uploadReportImage(reportId, blob) {
+  const headers = { 'Content-Type': blob.type }
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  let res
+  try {
+    res = await fetch(`${API_BASE}/api/reports/${reportId}/image`, { method: 'POST', headers, body: blob })
+  } catch {
+    throw new Error('تعذر الاتصال بالسيرفر')
+  }
+  if (!res.ok) {
+    let data = null
+    try { data = await res.json() } catch { /* no body */ }
+    throw new Error(data?.error || 'ما قدرناش نرفع الصورة')
+  }
+}
+
+// جلب صورة البلاغ كـ blob URL (الطلب محتاج Authorization فمينفعش src مباشر)
+export async function fetchReportImageUrl(reportId) {
+  const headers = {}
+  const token = getToken()
+  if (token) headers.Authorization = `Bearer ${token}`
+  const res = await fetch(`${API_BASE}/api/reports/${reportId}/image`, { headers })
+  if (!res.ok) throw new Error('ما قدرناش نحمّل الصورة')
+  return URL.createObjectURL(await res.blob())
+}

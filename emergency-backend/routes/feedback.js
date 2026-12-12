@@ -73,7 +73,7 @@ router.post('/:id/reopen', requireAuth, async (req, res) => {
   try {
     await client.query('BEGIN');
     const r = await client.query(
-      `SELECT id, tracking_code, user_id, status FROM reports
+      `SELECT id, tracking_code, user_id, status, agency_id FROM reports
         WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,
       [req.params.id]
     );
@@ -100,6 +100,24 @@ router.post('/:id/reopen', requireAuth, async (req, res) => {
       [rep.id, reason, req.user.id]
     );
     await notifyReport(client, rep.id, 'تم إعادة فتح بلاغك', `بلاغ ${rep.tracking_code}: ${reason}`);
+
+    // إشعار لموظفي الجهة: المواطن أعاد فتح البلاغ (فشله ما يمنعش إعادة الفتح)
+    await client.query('SAVEPOINT notify_agency');
+    try {
+      await client.query(
+        `INSERT INTO notifications (user_id, report_id, link_url, title_ar, body_ar)
+         SELECT u.id, $1::uuid, $2::text, 'تمت إعادة فتح بلاغ', $3::text
+           FROM users u
+          WHERE u.role = 'agency_staff' AND u.agency_id = $4
+            AND u.is_active = TRUE AND u.deleted_at IS NULL`,
+        [rep.id, `/staff/reports?open=${rep.id}`, `بلاغ ${rep.tracking_code}: ${reason}`.slice(0, 300), rep.agency_id]
+      );
+      await client.query('RELEASE SAVEPOINT notify_agency');
+    } catch (nErr) {
+      await client.query('ROLLBACK TO SAVEPOINT notify_agency');
+      console.error('agency reopen notification failed:', nErr.message);
+    }
+
     await client.query('COMMIT');
     res.json({ tracking_code: rep.tracking_code, status: 'reopened' });
   } catch (err) {

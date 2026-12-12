@@ -384,4 +384,96 @@ router.get('/track/:code', requireAuth, async (req, res) => {
   }
 });
 
+// ===== صورة البلاغ (صورة واحدة لكل بلاغ، بتتخزن في الداتابيز) =====
+const MAX_IMAGE = 5 * 1024 * 1024;
+const isJpeg = (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const isPng = (b) => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+
+const rawImage = (req, res, next) =>
+  express.raw({ type: ['image/jpeg', 'image/png'], limit: '6mb' })(req, res, (err) => {
+    if (err) {
+      return res.status(err.status === 413 ? 413 : 400).json({
+        error: err.status === 413 ? 'حجم الصورة كبير، الحد الأقصى 5 ميجا' : 'ملف الصورة غير صالح',
+      });
+    }
+    next();
+  });
+
+// رفع صورة للبلاغ (صاحب البلاغ بس، وخلال ساعتين من إرساله)
+router.post('/:id/image', requireAuth, rawImage, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || buf.length === 0) return res.status(400).json({ error: 'ابعت صورة JPG أو PNG' });
+  if (buf.length > MAX_IMAGE) return res.status(413).json({ error: 'حجم الصورة كبير، الحد الأقصى 5 ميجا' });
+  // نتحقق من محتوى الملف نفسه مش من النوع اللي اتبعت بس
+  const mime = isJpeg(buf) ? 'image/jpeg' : isPng(buf) ? 'image/png' : null;
+  if (!mime) return res.status(400).json({ error: 'الملف لازم يكون صورة JPG أو PNG' });
+  try {
+    const r = await pool.query(
+      `SELECT user_id, created_at FROM reports WHERE id = $1 AND deleted_at IS NULL`,
+      [req.params.id]
+    );
+    const rep = r.rows[0];
+    if (!rep) return res.status(404).json({ error: 'البلاغ غير موجود' });
+    if (rep.user_id !== req.user.id) return res.status(403).json({ error: 'رفع الصورة لصاحب البلاغ فقط' });
+    if (Date.now() - new Date(rep.created_at).getTime() > 2 * 60 * 60 * 1000) {
+      return res.status(400).json({ error: 'انتهت مهلة إضافة صورة للبلاغ ده' });
+    }
+    await pool.query(
+      `INSERT INTO report_images (report_id, mime, size_bytes, data, created_by)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (report_id) DO UPDATE
+         SET mime = EXCLUDED.mime, size_bytes = EXCLUDED.size_bytes, data = EXCLUDED.data,
+             created_by = EXCLUDED.created_by, created_at = now()`,
+      [req.params.id, mime, buf.length, buf, req.user.id]
+    );
+    res.status(201).json({ ok: true, size: buf.length });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
+// عرض صورة البلاغ: صاحب البلاغ، أو منضم له، أو موظف معتمد في نفس الجهة، أو الإدارة
+router.get('/:id/image', requireAuth, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
+  try {
+    const r = await pool.query(
+      `SELECT user_id, agency_id FROM reports WHERE id = $1 AND deleted_at IS NULL`,
+      [req.params.id]
+    );
+    const rep = r.rows[0];
+    if (!rep) return res.status(404).json({ error: 'البلاغ غير موجود' });
+
+    let allowed = rep.user_id === req.user.id;
+    if (!allowed) {
+      const u = await pool.query(
+        'SELECT role, agency_id, is_active FROM users WHERE id = $1 AND deleted_at IS NULL',
+        [req.user.id]
+      );
+      const x = u.rows[0];
+      if (x && x.is_active) {
+        allowed = x.role === 'admin' || (x.role === 'agency_staff' && x.agency_id === rep.agency_id);
+      }
+    }
+    if (!allowed) {
+      const f = await pool.query('SELECT 1 FROM report_followers WHERE report_id = $1 AND user_id = $2', [req.params.id, req.user.id]);
+      allowed = f.rows.length > 0;
+    }
+    if (!allowed) return res.status(403).json({ error: 'مش مسموح لك تشوف الصورة دي' });
+
+    const img = await pool.query('SELECT mime, data FROM report_images WHERE report_id = $1', [req.params.id]);
+    if (!img.rows[0]) return res.status(404).json({ error: 'مفيش صورة للبلاغ ده' });
+    res.set({
+      'Content-Type': img.rows[0].mime,
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(img.rows[0].data);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
 module.exports = router;
