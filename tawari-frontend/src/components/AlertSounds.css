@@ -1,0 +1,14 @@
+/* شريط إنذار SOS + أزرار الصوت */
+.alert-sos { position: fixed; top: 0; inset-inline: 0; z-index: 400; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 20px; background: #c1121f; color: #fff; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: sosflash 1s ease-in-out infinite; }
+.alert-sos__ic { font-size: 30px; }
+.alert-sos__t { flex: 1; min-width: 160px; }
+.alert-sos__t b { display: block; font-size: 20px; font-weight: 800; }
+.alert-sos__t small { font-size: 15px; font-weight: 700; opacity: .95; }
+.alert-sos button { height: 40px; padding: 0 20px; border-radius: 10px; font-weight: 800; font-size: 15px; }
+.alert-sos__open { background: #fff; color: #c1121f; }
+.alert-sos__mute { background: rgba(255, 255, 255, .18); color: #fff; border: 1px solid rgba(255, 255, 255, .5); }
+@keyframes sosflash { 0%, 100% { background: #c1121f; } 50% { background: #8f0d17; } }
+.snd-toggle { position: fixed; bottom: 16px; inset-inline-start: 16px; z-index: 250; width: 44px; height: 44px; border-radius: 50%; background: #fff; border: 1px solid #d5dbe6; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); font-size: 20px; display: grid; place-items: center; }
+.snd-toggle:hover { background: var(--soft, #f4f7fb); }
+.snd-unlock { position: fixed; bottom: 16px; inset-inline-start: 70px; z-index: 250; height: 44px; padding: 0 18px; border-radius: 22px; background: var(--color1, #e63946); color: #fff; font-weight: 800; font-size: 14px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+@media (prefers-reduced-motion: reduce) { .alert-sos { animation: none; } }

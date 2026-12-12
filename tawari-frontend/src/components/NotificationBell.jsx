@@ -22,10 +22,12 @@ export default function NotificationBell() {
     load()
     const timer = setInterval(load, 20000)
     window.addEventListener('tawari:notifications', load)
+    window.addEventListener('tawari:alerts-new', load)
     window.addEventListener('focus', load)
     return () => {
       clearInterval(timer)
       window.removeEventListener('tawari:notifications', load)
+      window.removeEventListener('tawari:alerts-new', load)
       window.removeEventListener('focus', load)
     }
   }, [user, load, pathname])

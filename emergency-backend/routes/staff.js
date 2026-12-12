@@ -90,6 +90,16 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
     const r = rep.rows[0];
     if (!r) return res.status(404).json({ error: 'البلاغ غير موجود' });
 
+    // الموظف فتح البلاغ: إشعار البلاغ ده عنده يتعلّم مقروء (وبكده يتقفل صوت الإنذار عنده)
+    try {
+      await pool.query(
+        'UPDATE notifications SET is_read = TRUE WHERE user_id = $1 AND report_id = $2 AND is_read = FALSE',
+        [req.staff.id, r.id]
+      );
+    } catch (nErr) {
+      console.error(nErr.message);
+    }
+
     const subtypes = await pool.query(
       `SELECT st.title_ar FROM report_selected_subtypes rs
          JOIN agency_subtypes st ON st.id = rs.subtype_id
@@ -180,6 +190,15 @@ router.patch('/reports/:id/status', requireStaff, async (req, res) => {
         ? `بلاغ ${rep.tracking_code}: ${reason}`
         : `بلاغ ${rep.tracking_code}${notes ? ': ' + notes : ''}`;
     await notifyReport(client, rep.id, STATUS_AR[newStatus], body);
+
+    // بدأ التعامل مع البلاغ: إشعاراته عند موظفي الجهة تتعلّم مقروءة (الإنذار يقف عند الكل)
+    await client.query(
+      `UPDATE notifications n SET is_read = TRUE
+         FROM users u
+        WHERE n.user_id = u.id AND u.role = 'agency_staff' AND u.agency_id = $2
+          AND n.report_id = $1 AND n.is_read = FALSE`,
+      [rep.id, req.staff.agency_id]
+    );
 
     await client.query('COMMIT');
     res.json({ tracking_code: rep.tracking_code, status: newStatus });

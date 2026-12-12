@@ -32,6 +32,36 @@ router.get('/unread-count', requireAuth, async (req, res) => {
   }
 });
 
+// للتنبيهات الصوتية: آخر إشعار + بلاغات SOS اللي لسه ما اتفتحتش (موظفي الجهات بس)
+router.get('/alerts', requireAuth, async (req, res) => {
+  try {
+    const base = await pool.query(
+      `SELECT COUNT(*) FILTER (WHERE is_read = FALSE)::int AS unread,
+              COALESCE(MAX(id), 0) AS latest_id
+         FROM notifications WHERE user_id = $1`,
+      [req.user.id]
+    );
+    const sos = await pool.query(
+      `SELECT n.id AS notification_id, n.report_id, r.tracking_code, n.link_url
+         FROM notifications n
+         JOIN users u ON u.id = n.user_id AND u.role = 'agency_staff' AND u.is_active = TRUE
+         JOIN reports r ON r.id = n.report_id AND r.is_sos = TRUE AND r.deleted_at IS NULL
+        WHERE n.user_id = $1 AND n.is_read = FALSE
+          AND r.status NOT IN ('resolved', 'closed', 'rejected', 'merged')
+        ORDER BY n.created_at DESC LIMIT 5`,
+      [req.user.id]
+    );
+    res.json({
+      unread: base.rows[0].unread,
+      latest_id: Number(base.rows[0].latest_id),
+      sos: sos.rows.map((x) => ({ ...x, notification_id: Number(x.notification_id) })),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
 router.post('/read-all', requireAuth, async (req, res) => {
   try {
     await pool.query(

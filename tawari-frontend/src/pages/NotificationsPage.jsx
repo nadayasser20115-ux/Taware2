@@ -57,7 +57,7 @@ export default function NotificationsPage() {
               <small className="meta">{fmt(n.created_at)}</small>
             </div>
             <p className="meta">{n.body_ar}</p>
-            {n.link_url && <small style={{ color: 'var(--color1)', fontWeight: 800 }}>اضغط لفتح المحادثة ←</small>}
+            {n.link_url && <small style={{ color: 'var(--color1)', fontWeight: 800 }}>{n.contact_message_id ? 'اضغط لفتح المحادثة ←' : 'اضغط لفتح البلاغ ←'}</small>}
           </div>
         ))}
         <p className="meta" style={{ marginTop: 16 }}><Link to="/track" style={{ color: 'var(--color1)', fontWeight: 800 }}>متابعة بلاغاتي</Link> · <Link to="/notification-settings" style={{ color: 'var(--color1)', fontWeight: 800 }}>إعدادات الإشعارات</Link></p>

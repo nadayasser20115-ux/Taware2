@@ -203,6 +203,30 @@ async function createReport(req, res, forceSos) {
 
     await recalcPriority(client, report.id);
 
+    // إشعار لكل موظف معتمد في الجهة: بلاغ جديد (أو SOS عاجل). فشله ما يمنعش حفظ البلاغ.
+    await client.query('SAVEPOINT notify_agency');
+    try {
+      const where = addressText ? ` — ${String(addressText).slice(0, 80)}` : '';
+      await client.query(
+        `INSERT INTO notifications (user_id, report_id, link_url, title_ar, body_ar)
+         SELECT u.id, $1::uuid, $2::text, $3::text, $4::text
+           FROM users u
+          WHERE u.role = 'agency_staff' AND u.agency_id = $5
+            AND u.is_active = TRUE AND u.deleted_at IS NULL`,
+        [
+          report.id,
+          `/staff/reports?open=${report.id}`,
+          isSos ? 'بلاغ SOS عاجل' : 'بلاغ جديد',
+          `بلاغ ${report.tracking_code}${where}`,
+          agencyId,
+        ]
+      );
+      await client.query('RELEASE SAVEPOINT notify_agency');
+    } catch (nErr) {
+      await client.query('ROLLBACK TO SAVEPOINT notify_agency');
+      console.error('agency notification failed:', nErr.message);
+    }
+
     const final = await client.query(
       `SELECT id, tracking_code, status, priority_score, priority_level, created_at
          FROM reports WHERE id = $1`,

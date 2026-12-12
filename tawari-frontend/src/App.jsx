@@ -1,6 +1,7 @@
 import { Routes, Route, useLocation } from 'react-router-dom'
 import { AuthProvider } from './auth'
 import Navbar from './components/Navbar'
+import AlertSounds from './components/AlertSounds'
 import Footer from './components/Footer'
 import HomePage from './pages/HomePage'
 import Services from './pages/Services'
@@ -44,6 +45,7 @@ export default function App() {
   return (
     <AuthProvider>
       {!bare && <Navbar />}
+      <AlertSounds />
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/services" element={<Services />} />
