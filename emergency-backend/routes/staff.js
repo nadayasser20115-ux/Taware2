@@ -520,4 +520,29 @@ router.get('/stats', requireStaff, async (req, res) => {
   }
 });
 
+// 8) بيانات الخريطة الحرارية لجهة الموظف (نقاط [خط العرض، خط الطول، الوزن])
+// الوزن حسب أولوية البلاغ. البلاغات المدموجة والمرفوضة بتتستبعد (مش بتدل على احتياج حقيقي).
+router.get('/heatmap', requireStaff, async (req, res) => {
+  try {
+    const asked = parseInt(req.query.days, 10);
+    const days = [7, 30, 90, 365].includes(asked) ? asked : 30;
+    const r = await pool.query(
+      `SELECT latitude::float AS lat, longitude::float AS lng,
+              (CASE priority_level WHEN 'critical' THEN 1 WHEN 'high' THEN 0.8 WHEN 'medium' THEN 0.6 ELSE 0.4 END)::float AS w
+         FROM reports
+        WHERE agency_id = $1 AND deleted_at IS NULL
+          AND status NOT IN ('merged', 'rejected')
+          AND latitude IS NOT NULL AND longitude IS NOT NULL
+          AND created_at >= now() - make_interval(days => $2)
+        ORDER BY created_at DESC
+        LIMIT 5000`,
+      [req.staff.agency_id, days]
+    );
+    res.json({ days, total: r.rows.length, points: r.rows.map((x) => [x.lat, x.lng, x.w]) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
 module.exports = router;

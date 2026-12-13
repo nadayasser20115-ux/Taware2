@@ -1,0 +1,16 @@
+/* الخريطة الحرارية (Leaflet) */
+.hm { position: relative; width: 100%; border-radius: 12px; overflow: hidden; isolation: isolate; direction: ltr; background: #dfe6ee; }
+.hm .leaflet-control-attribution { font-size: 10px; }
+.hm-wrap { position: relative; }
+.hm-empty { position: absolute; z-index: 5; inset: auto 12px 12px auto; background: #fff; color: #142b4b; border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: 14px; pointer-events: none; }
+.hm-scale { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: #b8c5d6; font-size: 13px; font-weight: 600; }
+.hm-scale i { flex: 0 0 160px; height: 10px; border-radius: 99px; background: linear-gradient(270deg, #3b82f6, #22c55e 50%, #facc15 72%, #ef4444); } /* الصفحة RTL: الأزرق (أقل) على اليمين */
+.hm-legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hm-legend button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 99px; border: 1.5px solid #4a607f; background: #1d3050; color: #fff; font-weight: 700; font-size: 13px; }
+.hm-legend button i { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+.hm-legend button b { background: rgba(255, 255, 255, .14); padding: 0 8px; border-radius: 99px; font-size: 12px; }
+.hm-legend button.off { opacity: .4; border-style: dashed; }
+.hm-legend button.off i { background: transparent !important; border: 2px solid #8da0bb; }
+.sd__card--wide { margin-top: 20px; min-height: 0; }
+.sd__hmhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sd__hmsub { margin: 2px 0 8px; color: #b8c5d6; font-size: 14px; }

@@ -9,14 +9,14 @@ import fire from './assets/services-fire.png'
 import council from './assets/services-council.png'
 
 export const AGENCY_META = [
-  { key: 'medical', img: medical, match: /اسعاف|طبي/ },
-  { key: 'gas', img: gas, match: /غاز/ },
-  { key: 'electricity', img: electricity, match: /كهرب/ },
-  { key: 'water', img: water, match: /مياه|ماء/ },
-  { key: 'traffic', img: traffic, match: /مرور/ },
-  { key: 'police', img: police, match: /شرط/ },
-  { key: 'fire', img: fire, match: /مطاف|حريق|اطفاء/, flip: true },
-  { key: 'council', img: council, match: /مجلس|مدين/ },
+  { key: 'medical', color: '#ef4444', img: medical, match: /اسعاف|طبي/ },
+  { key: 'gas', color: '#eab308', img: gas, match: /غاز/ },
+  { key: 'electricity', color: '#3b82f6', img: electricity, match: /كهرب/ },
+  { key: 'water', color: '#06b6d4', img: water, match: /مياه|ماء/ },
+  { key: 'traffic', color: '#22c55e', img: traffic, match: /مرور/ },
+  { key: 'police', color: '#8b5cf6', img: police, match: /شرط/ },
+  { key: 'fire', color: '#f97316', img: fire, match: /مطاف|حريق|اطفاء/, flip: true },
+  { key: 'council', color: '#ec4899', img: council, match: /مجلس|مدين/ },
 ]
 
 const normalize = (s) => String(s || '').replace(/[أإآ]/g, 'ا')
@@ -29,3 +29,6 @@ export function metaForAgency(agency) {
     .join(' ')
   return AGENCY_META.find((m) => m.match.test(names)) || null
 }
+
+// ألوان احتياطية لو اسم الجهة ما اتطابقش مع أي نوع معروف
+export const FALLBACK_COLORS = ['#94a3b8', '#a3e635', '#fb7185', '#2dd4bf']

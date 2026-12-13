@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { metaForAgency } from '../agencyMeta'
+import { FALLBACK_COLORS, metaForAgency } from '../agencyMeta'
+import HeatMap from '../components/HeatMap'
+import iconCalendar from '../assets/dash-calendar.svg'
+import iconDown from '../assets/dash-down.svg'
 import './Pages.css'
 import './StaffDashboard.css'
 import './AdminDashboard.css'
@@ -14,6 +17,9 @@ export default function AdminDashboard() {
   const navigate = useNavigate()
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
+  const [days, setDays] = useState(30)
+  const [heat, setHeat] = useState(null)
+  const [hidden, setHidden] = useState([]) // جهات مخفية من الخريطة
 
   useEffect(() => {
     if (user?.role !== 'admin') return undefined
@@ -26,6 +32,27 @@ export default function AdminDashboard() {
     const t = setInterval(load, 30000)
     return () => { off = true; clearInterval(t) }
   }, [user])
+
+  // الخريطة الحرارية المجمّعة: كل جهة بلون
+  useEffect(() => {
+    if (user?.role !== 'admin') return undefined
+    let off = false
+    api(`/admin/heatmap?days=${days}`)
+      .then((d) => { if (!off) setHeat(d) })
+      .catch(() => { if (!off) setHeat({ days, agencies: [], failed: true }) })
+    return () => { off = true }
+  }, [user, days])
+
+  const heatAgencies = useMemo(
+    () => (heat?.agencies || []).map((a, i) => ({ ...a, color: metaForAgency(a)?.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length] })),
+    [heat],
+  )
+  const heatLayers = useMemo(
+    () => heatAgencies.filter((a) => !hidden.includes(a.id)).map((a) => ({ id: a.id, color: a.color, points: a.points })),
+    [heatAgencies, hidden],
+  )
+  const heatTotal = heatAgencies.reduce((n, a) => n + (hidden.includes(a.id) ? 0 : a.total), 0)
+  const toggleAgency = (id) => setHidden((h) => (h.includes(id) ? h.filter((x) => x !== id) : [...h, id]))
 
   if (loading) return <main className="pg pg--dash" />
   if (!user) return <Navigate to="/login" state={{ from: '/admin/dashboard' }} replace />
@@ -75,6 +102,34 @@ export default function AdminDashboard() {
               </button>
             )
           })}
+        </div>
+
+        <div className="sd__card sd__card--wide">
+          <div className="sd__hmhead">
+            <div className="sd__ch"><h2>الخريطة الحرارية لكل الجهات</h2></div>
+            <label className="sd__filter">
+              <img src={iconCalendar} alt="" className="cal" />
+              <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                <option value={7}>آخر 7 أيام</option>
+                <option value={30}>آخر 30 يومًا</option>
+                <option value={90}>آخر 90 يومًا</option>
+                <option value={365}>آخر سنة</option>
+              </select>
+              <img src={iconDown} alt="" className="dn" />
+            </label>
+          </div>
+          <p className="sd__hmsub">كل جهة بلون مختلف، والمناطق الأقوى لونًا هي الأكثر بلاغات. اضغط على اسم الجهة لإظهارها أو إخفائها.</p>
+          <div className="hm-wrap">
+            <HeatMap layers={heatLayers} fitKey={heat ? `${days}:${heatAgencies.length}` : 'loading'} height={460} />
+            {heat && heatTotal === 0 && <div className="hm-empty">{heat.failed ? 'تعذّر تحميل بيانات الخريطة' : 'لا توجد بلاغات في هذه الفترة'}</div>}
+          </div>
+          <div className="hm-legend">
+            {heatAgencies.map((a) => (
+              <button key={a.id} type="button" className={hidden.includes(a.id) ? 'off' : ''} onClick={() => toggleAgency(a.id)} title="إظهار / إخفاء الجهة">
+                <i style={{ background: a.color }} />{a.name_ar}<b>{a.total}</b>
+              </button>
+            ))}
+          </div>
         </div>
       </section>
     </main>

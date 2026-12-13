@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, STATUS_AR, PRIORITY_AR } from '../api'
 import { useAuth } from '../auth'
+import HeatMap from '../components/HeatMap'
 import iconTrend from '../assets/dash-trend.svg'
 import iconCalendar from '../assets/dash-calendar.svg'
 import iconDown from '../assets/dash-down.svg'
@@ -163,6 +164,7 @@ export default function StaffDashboard({ refreshKey, onOpen }) {
   const [days, setDays] = useState(30)
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  const [heat, setHeat] = useState(null)
 
   useEffect(() => {
     let off = false
@@ -171,6 +173,16 @@ export default function StaffDashboard({ refreshKey, onOpen }) {
       .catch((e) => { if (!off) setError(e.message) })
     return () => { off = true }
   }, [days, refreshKey])
+
+  // الخريطة الحرارية لبلاغات الجهة (نفس فلتر الأيام)
+  useEffect(() => {
+    let off = false
+    api(`/staff/heatmap?days=${days}`)
+      .then((d) => { if (!off) setHeat(d) })
+      .catch(() => { if (!off) setHeat({ days, total: 0, points: [], failed: true }) })
+    return () => { off = true }
+  }, [days, refreshKey])
+  const heatLayers = useMemo(() => (heat ? [{ id: 'me', points: heat.points }] : []), [heat])
 
   const total = data ? data.types.reduce((s, t) => s + t.n, 0) : 0
   const legend = useMemo(() => {
@@ -278,6 +290,18 @@ export default function StaffDashboard({ refreshKey, onOpen }) {
           <div className="sd__ch"><img src={iconMap} alt="" /><h2>أهم المناطق في البلاغات</h2></div>
           <MapBox spots={data?.hotspots || []} />
         </div>
+      </div>
+
+      <div className="sd__card sd__card--wide">
+        <div className="sd__hmhead">
+          <div className="sd__ch"><img src={iconMap} alt="" /><h2>الخريطة الحرارية للبلاغات</h2></div>
+        </div>
+        <p className="sd__hmsub">المناطق الأكثر كثافة في البلاغات خلال آخر {days} يومًا، والبلاغات الأعلى أولوية بتظهر أقوى.</p>
+        <div className="hm-wrap">
+          <HeatMap layers={heatLayers} fitKey={heat ? `${days}:${heat.total}` : 'loading'} height={380} />
+          {heat && heat.total === 0 && <div className="hm-empty">{heat.failed ? 'تعذّر تحميل بيانات الخريطة' : 'لا توجد بلاغات في هذه الفترة'}</div>}
+        </div>
+        <div className="hm-scale"><span>أقل كثافة</span><i /><span>أكثر كثافة</span>{heat && <span style={{ marginInlineStart: 'auto' }}>{heat.total} بلاغ على الخريطة</span>}</div>
       </div>
     </section>
   )

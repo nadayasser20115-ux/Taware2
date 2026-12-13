@@ -183,6 +183,34 @@ router.get('/stats', guard, async (req, res) => {
   }
 });
 
+// الخريطة الحرارية المجمّعة: نقاط كل جهة منفصلة (الواجهة بتلوّن كل جهة بلون)
+router.get('/heatmap', guard, async (req, res) => {
+  try {
+    const asked = parseInt(req.query.days, 10);
+    const days = [7, 30, 90, 365].includes(asked) ? asked : 30;
+    const ag = await pool.query('SELECT id, name_ar FROM agencies ORDER BY id');
+    const pts = await pool.query(
+      `SELECT agency_id, latitude::float AS lat, longitude::float AS lng,
+              (CASE priority_level WHEN 'critical' THEN 1 WHEN 'high' THEN 0.8 WHEN 'medium' THEN 0.6 ELSE 0.4 END)::float AS w
+         FROM reports
+        WHERE deleted_at IS NULL AND status NOT IN ('merged', 'rejected')
+          AND latitude IS NOT NULL AND longitude IS NOT NULL
+          AND created_at >= now() - make_interval(days => $1)
+        ORDER BY created_at DESC
+        LIMIT 20000`,
+      [days]
+    );
+    const by = new Map(ag.rows.map((a) => [a.id, []]));
+    for (const p of pts.rows) if (by.has(p.agency_id)) by.get(p.agency_id).push([p.lat, p.lng, p.w]);
+    res.json({
+      days,
+      agencies: ag.rows.map((a) => ({ id: a.id, name_ar: a.name_ar, total: by.get(a.id).length, points: by.get(a.id) })),
+    });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
 /* ============================================================
    رسائل التواصل والدعم (مواطنين / جهات)
    ============================================================ */
