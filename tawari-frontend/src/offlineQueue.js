@@ -2,6 +2,7 @@
 // البلاغ بيتحفظ على الجهاز بنفس idempotency_key، فلو اتبعت مرتين السيرفر مش هيكرره.
 // ملحوظة: البلاغ ما بيوصلش للجهة غير بعد ما يتبعت فعلاً (لما الموقع يتفتح والنت شغّال).
 import { api, uploadReportImage } from './api'
+import { saveLastSos } from './sosRules'
 
 const DB_NAME = 'tawari-offline'
 const STORE_NAME = 'queue'
@@ -81,7 +82,10 @@ export async function flushQueue({ userId = null, store = idbStore, send = defau
           try { await send.photo(data.report.id, it.photo); photoOk = true } catch { photoOk = false }
         }
         await store.remove(it.id)
-        out.sent.push({ code: data.report.tracking_code, kind: it.kind, photoOk })
+        // SOS الجديد بيرجّع حادثة بكود مرجعي (SOS-…)، والبلاغ العادي بيرجّع كود البلاغ
+        const code = data.incident?.ref_code || data.report?.tracking_code
+        if (data.incident?.ref_code && it.body?.phone) saveLastSos({ code: data.incident.ref_code, phone: it.body.phone })
+        out.sent.push({ code, kind: it.kind, photoOk })
       } catch (e) {
         if (e.network) break // لسه مفيش نت أو السيرفر واقف: نحاول بعدين
         if (e.status === 401) { out.needLogin = true; continue } // الجلسة خلصت: يسجّل دخول وتتبعت

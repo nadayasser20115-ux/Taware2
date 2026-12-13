@@ -46,7 +46,7 @@ router.get('/alerts', requireAuth, async (req, res) => {
          FROM notifications n
          JOIN users u ON u.id = n.user_id AND u.role = 'agency_staff' AND u.is_active = TRUE
          JOIN reports r ON r.id = n.report_id AND r.is_sos = TRUE AND r.deleted_at IS NULL
-        WHERE n.user_id = $1 AND n.is_read = FALSE
+        WHERE n.user_id = $1 AND n.is_read = FALSE AND n.title_ar = 'بلاغ SOS عاجل'
           AND r.status NOT IN ('resolved', 'closed', 'rejected', 'merged')
         ORDER BY n.created_at DESC LIMIT 5`,
       [req.user.id]

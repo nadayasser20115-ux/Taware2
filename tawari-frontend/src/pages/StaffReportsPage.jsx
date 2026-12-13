@@ -89,6 +89,8 @@ export default function StaffReportsPage() {
       () => api(`/staff/reports/${sel}/status`, { method: 'PATCH', body: { status, notes, rejection_reason: reason } }),
       'تم تغيير الحالة',
     )
+  const arrived = () =>
+    act(() => api(`/staff/reports/${sel}/arrived`, { method: 'POST' }), 'تم تسجيل وصول الجهة للموقع، والمواطن هيشوفها في المتابعة')
   const merge = () =>
     act(() => api(`/staff/reports/${sel}/merge`, { method: 'POST', body: { master_id: masterId } }), 'تم دمج البلاغ')
 
@@ -151,6 +153,19 @@ export default function StaffReportsPage() {
                 </div>
               )}
               {detail.reporter_name && <p className="meta">المبلّغ: {detail.reporter_name} {detail.reporter_phone && <span dir="ltr">({detail.reporter_phone})</span>}</p>}
+              {detail.sos && (
+                <div className="staff__box" style={{ borderColor: 'var(--color1)' }}>
+                  <h3>بلاغ SOS مشترك بين أكتر من جهة <span dir="ltr">({detail.sos.ref_code})</span></h3>
+                  {detail.sos.others?.length > 0
+                    ? <p className="meta">اتبلّغ معاك: {detail.sos.others.map((o) => `${o.agency}${o.arrived ? ' (وصلت)' : ''}`).join('، ')}</p>
+                    : <p className="meta">جهتك هي الوحيدة المبلَّغة في الحادثة دي.</p>}
+                </div>
+              )}
+              {detail.is_sos && !['resolved', 'rejected', 'closed', 'merged'].includes(detail.status) && (
+                detail.arrived_at
+                  ? <p className="meta" style={{ color: '#14683b', fontWeight: 800 }}>وصلت الجهة للموقع: {fmt(detail.arrived_at)}</p>
+                  : <button type="button" className="btn btn--sm" style={{ margin: '8px 0' }} disabled={busy} onClick={arrived}>وصلنا إلى الموقع</button>
+              )}
               {detail.merged_reports?.length > 0 && (
                 <p className="meta">بلاغات مدموجة: {detail.merged_reports.map((m) => m.tracking_code).join('، ')}</p>
               )}

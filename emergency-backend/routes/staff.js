@@ -100,6 +100,36 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
       console.error(nErr.message);
     }
 
+    // الجهة فتحت البلاغ = تأكيد الاستلام للمواطن (بيتسجّل أول مرة بس) + بيانات الـ SOS المشترك
+    let sosInfo = null;
+    let openedAt = null;
+    let arrivedAt = null;
+    try {
+      const ex = await pool.query(
+        `UPDATE reports SET first_opened_at = COALESCE(first_opened_at, now())
+          WHERE id = $1 RETURNING first_opened_at, arrived_at, sos_incident_id`,
+        [r.id]
+      );
+      openedAt = ex.rows[0]?.first_opened_at || null;
+      arrivedAt = ex.rows[0]?.arrived_at || null;
+      if (ex.rows[0]?.sos_incident_id) {
+        const o = await pool.query(
+          `SELECT i.ref_code,
+                  (SELECT COALESCE(json_agg(json_build_object(
+                            'agency', a.name_ar, 'status', x.status, 'arrived', x.arrived_at IS NOT NULL
+                          ) ORDER BY a.id), '[]'::json)
+                     FROM reports x JOIN agencies a ON a.id = x.agency_id
+                    WHERE x.sos_incident_id = i.id AND x.id <> $2 AND x.deleted_at IS NULL) AS others
+             FROM sos_incidents i WHERE i.id = $1`,
+          [ex.rows[0].sos_incident_id, r.id]
+        );
+        sosInfo = o.rows[0] || null;
+      }
+    } catch (sErr) {
+      // أعمدة SOS لسه ما اتعملتش (batch-17-sos-multi.sql)
+      console.error(sErr.message);
+    }
+
     let hasImage = false;
     try {
       const im = await pool.query('SELECT 1 FROM report_photos WHERE report_id = $1', [r.id]);
@@ -129,6 +159,9 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
     res.json({
       ...r,
       has_image: hasImage,
+      first_opened_at: openedAt,
+      arrived_at: arrivedAt,
+      sos: sosInfo,
       subtypes: subtypes.rows.map((s) => s.title_ar),
       history: history.rows,
       merged_reports: merged.rows,
@@ -211,6 +244,64 @@ router.patch('/reports/:id/status', requireStaff, async (req, res) => {
 
     await client.query('COMMIT');
     res.json({ tracking_code: rep.tracking_code, status: newStatus });
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  } finally {
+    client.release();
+  }
+});
+
+// 3-ب) الجهة وصلت لموقع الحادث (بيظهر للمواطن كمرحلة مستقلة)
+router.post('/reports/:id/arrived', requireStaff, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) {
+    return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const cur = await client.query(
+      `SELECT id, tracking_code, status FROM reports
+        WHERE id = $1 AND agency_id = $2 AND deleted_at IS NULL FOR UPDATE`,
+      [req.params.id, req.staff.agency_id]
+    );
+    const rep = cur.rows[0];
+    if (!rep) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'البلاغ غير موجود' });
+    }
+    if (!ACTIVE.includes(rep.status)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'البلاغ ده مقفول' });
+    }
+
+    await client.query(
+      'UPDATE reports SET arrived_at = COALESCE(arrived_at, now()), first_opened_at = COALESCE(first_opened_at, now()) WHERE id = $1',
+      [rep.id]
+    );
+    // وصول الجهة = بدأت التعامل: لو لسه مستلم/قيد المراجعة بنحوّله لجاري التعامل
+    let status = rep.status;
+    if (['received', 'under_review', 'reopened'].includes(rep.status)) {
+      await client.query("UPDATE reports SET status = 'in_progress' WHERE id = $1", [rep.id]);
+      status = 'in_progress';
+    }
+    await client.query(
+      `INSERT INTO report_status_history (report_id, status, notes, changed_by)
+       VALUES ($1, $2, 'وصلت الجهة إلى موقع الحادث', $3)`,
+      [rep.id, status, req.staff.id]
+    );
+    await notifyReport(client, rep.id, 'وصلت الجهة إلى موقعك', `بلاغ ${rep.tracking_code}`);
+    // الإنذار يقف عند كل موظفي الجهة
+    await client.query(
+      `UPDATE notifications n SET is_read = TRUE
+         FROM users u
+        WHERE n.user_id = u.id AND u.role = 'agency_staff' AND u.agency_id = $2
+          AND n.report_id = $1 AND n.is_read = FALSE`,
+      [rep.id, req.staff.agency_id]
+    );
+    await client.query('COMMIT');
+    res.json({ tracking_code: rep.tracking_code, status, arrived: true });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error(err);

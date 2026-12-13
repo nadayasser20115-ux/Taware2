@@ -9,6 +9,7 @@ import Services from './pages/Services'
 import AuthPage from './pages/AuthPage'
 import ReportPage from './pages/ReportPage'
 import SosPage from './pages/SosPage'
+import SosTrackPage from './pages/SosTrackPage'
 import TrackPage from './pages/TrackPage'
 import StaffPage from './pages/StaffPage'
 import StaffReportsPage from './pages/StaffReportsPage'
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/report" element={<ReportPage />} />
         <Route path="/sos" element={<SosPage />} />
+        <Route path="/sos/track" element={<SosTrackPage />} />
         <Route path="/track" element={<TrackPage />} />
         <Route path="/staff" element={<StaffPage />} />
         <Route path="/staff/reports" element={<StaffReportsPage />} />

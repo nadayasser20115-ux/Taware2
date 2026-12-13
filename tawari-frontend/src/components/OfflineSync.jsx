@@ -114,7 +114,9 @@ export default function OfflineSync() {
           <b>تم إرسال البلاغ المحفوظ</b>
           <span dir="ltr">{sent.code}</span>
           {sent.photoOk === false && <span>(الصورة ما اترفعتش)</span>}
-          {user && <Link to={`/track?code=${sent.code}`}>متابعة</Link>}
+          {sent.kind === 'sos'
+            ? <Link to="/sos/track">متابعة</Link>
+            : user && <Link to={`/track?code=${sent.code}`}>متابعة</Link>}
           <button type="button" onClick={() => setSent(null)} aria-label="إغلاق">×</button>
         </div>
       )}
