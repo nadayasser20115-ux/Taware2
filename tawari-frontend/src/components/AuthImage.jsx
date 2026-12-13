@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { fetchReportImageUrl } from '../api'
+import { fetchReportImageUrl, fetchResolutionImageUrl } from '../api'
 
 // صورة بلاغ محمية: بتتحمّل بالتوكن وبتتعرض، والضغط عليها بيفتحها كبيرة
-export default function AuthImage({ reportId, alt = 'صورة البلاغ' }) {
+export default function AuthImage({ reportId, kind = 'report', alt = kind === 'resolution' ? 'صورة إثبات الحل' : 'صورة البلاغ' }) {
   const [url, setUrl] = useState(null)
   const [failed, setFailed] = useState(false)
 
@@ -11,13 +11,13 @@ export default function AuthImage({ reportId, alt = 'صورة البلاغ' }) {
     let made = null
     setUrl(null)
     setFailed(false)
-    fetchReportImageUrl(reportId)
+    (kind === 'resolution' ? fetchResolutionImageUrl : fetchReportImageUrl)(reportId)
       .then((u) => { made = u; if (alive) setUrl(u); else URL.revokeObjectURL(u) })
       .catch(() => { if (alive) setFailed(true) })
     return () => { alive = false; if (made) URL.revokeObjectURL(made) }
-  }, [reportId])
+  }, [reportId, kind])
 
-  if (failed) return <p className="meta">تعذر تحميل صورة البلاغ.</p>
+  if (failed) return <p className="meta">تعذر تحميل الصورة.</p>
   if (!url) return <p className="meta">جاري تحميل الصورة...</p>
   return (
     <a href={url} target="_blank" rel="noreferrer" title="اضغط لفتح الصورة كبيرة">

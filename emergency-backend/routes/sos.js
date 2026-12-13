@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const { recalcPriority } = require('../priority');
 const { isInEgypt, EGYPT_OUT_MSG } = require('../egypt');
+const { clientIp } = require('../middleware/rateLimit');
 
 const router = express.Router();
 
@@ -91,7 +92,7 @@ function makeLimiter(max, windowMs, message, skipLoggedIn) {
   }, windowMs).unref();
   return (req, res, next) => {
     if (skipLoggedIn && req.user) return next();
-    const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown';
+    const ip = clientIp(req);
     const now = Date.now();
     const list = (hits.get(ip) || []).filter((t) => now - t < windowMs);
     if (list.length >= max) return res.status(429).json({ error: message });
@@ -273,7 +274,8 @@ router.post('/', optionalAuth, createLimit, async (req, res) => {
       const ex = await pool.query('SELECT id FROM sos_incidents WHERE idempotency_key = $1', [idem]).catch(() => null);
       if (ex?.rows[0]) return res.json({ ...(await incidentView(pool, ex.rows[0].id)), already_submitted: true });
     }
-    console.error(err);
+    console.error('sos create failed:', err);
+    // تفاصيل الخطأ بتتسجّل في لوج السيرفر بس (سطر console.error فوق) ومش بتتبعت للعميل
     res.status(500).json({ error: 'خطأ في السيرفر' });
   } finally {
     client.release();

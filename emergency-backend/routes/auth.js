@@ -3,8 +3,13 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const requireAuth = require('../middleware/requireAuth');
+const { clientIp, makeCounter, ipLimiter } = require('../middleware/rateLimit');
 
 const router = express.Router();
+
+// حدود ضد تخمين كلمات المرور والتسجيل الجماعي (في الذاكرة)
+const authLimit = ipLimiter(30, 15 * 60 * 1000, 'محاولات كتيرة، حاول بعد شوية');
+const loginFails = makeCounter(8, 15 * 60 * 1000); // محاولات فاشلة لنفس الحساب+الجهاز
 
 // توحيد رقم الموبايل لصيغة +20XXXXXXXXXX
 function normalizePhone(input) {
@@ -32,7 +37,7 @@ function makeToken(user) {
 }
 
 // تسجيل حساب مواطن جديد
-router.post('/register', async (req, res) => {
+router.post('/register', authLimit, async (req, res) => {
   try {
     const { full_name, phone, email, password, governorate_id } = req.body;
 
@@ -69,7 +74,7 @@ router.post('/register', async (req, res) => {
 });
 
 // تسجيل حساب موظف جهة (بيستنى موافقة الإدارة)
-router.post('/register-staff', async (req, res) => {
+router.post('/register-staff', authLimit, async (req, res) => {
   try {
     const { full_name, phone, email, password, agency_code } = req.body;
 
@@ -110,7 +115,7 @@ router.post('/register-staff', async (req, res) => {
 });
 
 // تسجيل الدخول (برقم الموبايل أو البريد الإلكتروني)
-router.post('/login', async (req, res) => {
+router.post('/login', authLimit, async (req, res) => {
   try {
     const { password, agency_code, account_type } = req.body;
     const ident = String(req.body.identifier ?? req.body.phone ?? '').trim();
@@ -129,10 +134,16 @@ router.post('/login', async (req, res) => {
       [byEmail ? ident : normalizedPhone]
     );
 
+    const failKey = clientIp(req) + '|' + (byEmail ? ident.toLowerCase() : normalizedPhone);
+    if (loginFails.blocked(failKey)) {
+      return res.status(429).json({ error: 'محاولات دخول كتيرة غلط، حاول بعد 15 دقيقة' });
+    }
+
     const user = result.rows[0];
     const ok = user && (await bcrypt.compare(password, user.password_hash));
 
     if (!ok) {
+      loginFails.add(failKey);
       return res.status(401).json({ error: 'بيانات الدخول أو كلمة المرور غير صحيحة' });
     }
     if (!user.is_active) {
@@ -155,6 +166,7 @@ router.post('/login', async (req, res) => {
       }
     }
 
+    loginFails.clear(failKey);
     delete user.password_hash;
     delete user.is_active;
     delete user.account_status;

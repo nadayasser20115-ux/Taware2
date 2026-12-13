@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import AuthImage from '../components/AuthImage'
-import { api, STATUS_AR, PRIORITY_AR, TRANSITIONS } from '../api'
+import { api, uploadResolutionImage, STATUS_AR, PRIORITY_AR, TRANSITIONS } from '../api'
+import { shrinkImage, fileToDataUrl } from '../shrinkImage'
 import { useAuth } from '../auth'
 import './Pages.css'
 import './Staff.css'
@@ -91,6 +92,13 @@ export default function StaffReportsPage() {
     )
   const arrived = () =>
     act(() => api(`/staff/reports/${sel}/arrived`, { method: 'POST' }), 'تم تسجيل وصول الجهة للموقع، والمواطن هيشوفها في المتابعة')
+  const uploadProof = (file) => {
+    if (!file) return
+    act(
+      async () => uploadResolutionImage(sel, await shrinkImage(await fileToDataUrl(file))),
+      'تم رفع صورة إثبات الحل',
+    )
+  }
   const merge = () =>
     act(() => api(`/staff/reports/${sel}/merge`, { method: 'POST', body: { master_id: masterId } }), 'تم دمج البلاغ')
 
@@ -175,6 +183,20 @@ export default function StaffReportsPage() {
               {next.length > 0 && (
                 <div className="staff__box">
                   <h3>تغيير الحالة</h3>
+                  {(next.includes('resolved') || detail.has_resolution_photo) && (
+                    <div style={{ margin: '8px 0' }}>
+                      {detail.has_resolution_photo && (
+                        <>
+                          <p className="meta" style={{ marginBottom: 6 }}>صورة إثبات الحل:</p>
+                          <AuthImage reportId={detail.id} kind="resolution" />
+                        </>
+                      )}
+                      <label className="fld">
+                        <span>{detail.has_resolution_photo ? 'استبدال صورة إثبات الحل' : 'صورة إثبات الحل (بعد المعالجة)'}</span>
+                        <input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(e) => { uploadProof(e.target.files?.[0]); e.target.value = '' }} />
+                      </label>
+                    </div>
+                  )}
                   <label className="fld"><span>ملاحظات (اختياري)</span><input value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
                   {next.includes('rejected') && (
                     <label className="fld"><span>سبب الرفض (مطلوب عند الرفض)</span><input value={reason} onChange={(e) => setReason(e.target.value)} /></label>

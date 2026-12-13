@@ -69,7 +69,8 @@ const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   r.readAsDataURL(blob)
 })
 
-export async function uploadReportImage(reportId, blob) {
+// الرفع العام: path بعد /api (صورة البلاغ أو صورة إثبات الحل)
+async function postImage(path, blob) {
   const headers = { 'Content-Type': 'application/json' }
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
@@ -78,7 +79,7 @@ export async function uploadReportImage(reportId, blob) {
   let res
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      res = await fetch(`${API_BASE}/api/reports/${reportId}/image`, { method: 'POST', headers, body })
+      res = await fetch(`${API_BASE}/api${path}`, { method: 'POST', headers, body })
       break
     } catch {
       if (attempt === 1) throw networkError(`تعذر الاتصال بالسيرفر أثناء رفع الصورة (${kb} كيلوبايت)`)
@@ -92,12 +93,18 @@ export async function uploadReportImage(reportId, blob) {
   }
 }
 
+export const uploadReportImage = (reportId, blob) => postImage(`/reports/${reportId}/image`, blob)
+// الموظف: رفع صورة إثبات الحل
+export const uploadResolutionImage = (reportId, blob) => postImage(`/staff/reports/${reportId}/resolution-photo`, blob)
+
 // جلب صورة البلاغ كـ blob URL (الطلب محتاج Authorization فمينفعش src مباشر)
-export async function fetchReportImageUrl(reportId) {
+async function getImageUrl(path) {
   const headers = {}
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
-  const res = await fetch(`${API_BASE}/api/reports/${reportId}/image`, { headers })
+  const res = await fetch(`${API_BASE}/api${path}`, { headers })
   if (!res.ok) throw new Error('ما قدرناش نحمّل الصورة')
   return URL.createObjectURL(await res.blob())
 }
+export const fetchReportImageUrl = (reportId) => getImageUrl(`/reports/${reportId}/image`)
+export const fetchResolutionImageUrl = (reportId) => getImageUrl(`/reports/${reportId}/resolution-image`)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { api, STATUS_AR, PRIORITY_AR } from '../api'
 import { useAuth } from '../auth'
+import AuthImage from '../components/AuthImage'
 import FeedbackBox from '../components/FeedbackBox'
 import Icon from '../components/Icons'
 import { LoadingModal } from '../components/Modal'
@@ -164,6 +165,12 @@ export default function TrackPage() {
                   </div>
                 )}
                 <Timeline report={report} />
+                {report.has_resolution_photo && ['resolved', 'closed'].includes(report.status) && (
+                  <div style={{ margin: '12px 0' }}>
+                    <p className="meta" style={{ marginBottom: 6 }}>صورة من الجهة بعد معالجة البلاغ:</p>
+                    <AuthImage reportId={report.id} kind="resolution" />
+                  </div>
+                )}
                 <div className="trk-fb"><FeedbackBox report={report} onChanged={() => lookup(report.tracking_code)} /></div>
               </div>
               <div className="trk-ill">

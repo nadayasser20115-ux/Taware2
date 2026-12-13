@@ -4,6 +4,7 @@ const pool = require('../db');
 const requireAuth = require('../middleware/requireAuth');
 const { recalcPriority } = require('../priority');
 const { isInEgypt, EGYPT_OUT_MSG } = require('../egypt');
+const { clientIp } = require('../middleware/rateLimit');
 
 const router = express.Router();
 
@@ -45,7 +46,7 @@ const SOS_MAX = 8;
 const sosHits = new Map();
 function guestSosLimit(req, res, next) {
   if (req.user) return next();
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || 'unknown';
+  const ip = clientIp(req);
   const now = Date.now();
   const hits = (sosHits.get(ip) || []).filter((t) => now - t < SOS_WINDOW_MS);
   if (hits.length >= SOS_MAX) {
@@ -376,8 +377,16 @@ router.get('/track/:code', requireAuth, async (req, res) => {
       [r.id]
     );
 
+    let hasProof = false;
+    try {
+      const pr = await pool.query('SELECT 1 FROM report_resolution_photos WHERE report_id = $1', [r.id]);
+      hasProof = pr.rows.length > 0;
+    } catch {
+      // جدول إثبات الحل لسه ما اتعملش (batch-18-resolution-proof.sql)
+    }
+
     delete r.user_id;
-    res.json({ ...r, subtypes: subtypes.rows.map((s) => s.title_ar), history: history.rows });
+    res.json({ ...r, has_resolution_photo: hasProof, subtypes: subtypes.rows.map((s) => s.title_ar), history: history.rows });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'خطأ في السيرفر' });
@@ -469,6 +478,48 @@ router.get('/:id/image', requireAuth, async (req, res) => {
 
     const img = await pool.query('SELECT mime, data FROM report_photos WHERE report_id = $1', [req.params.id]);
     if (!img.rows[0]) return res.status(404).json({ error: 'مفيش صورة للبلاغ ده' });
+    res.set({
+      'Content-Type': img.rows[0].mime,
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(img.rows[0].data);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
+// عرض صورة إثبات الحل: نفس صلاحيات صورة البلاغ (صاحبه، منضم، موظف نفس الجهة، الإدارة)
+router.get('/:id/resolution-image', requireAuth, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
+  try {
+    const r = await pool.query(
+      `SELECT user_id, agency_id FROM reports WHERE id = $1 AND deleted_at IS NULL`,
+      [req.params.id]
+    );
+    const rep = r.rows[0];
+    if (!rep) return res.status(404).json({ error: 'البلاغ غير موجود' });
+
+    let allowed = rep.user_id === req.user.id;
+    if (!allowed) {
+      const u = await pool.query(
+        'SELECT role, agency_id, is_active FROM users WHERE id = $1 AND deleted_at IS NULL',
+        [req.user.id]
+      );
+      const x = u.rows[0];
+      if (x && x.is_active) {
+        allowed = x.role === 'admin' || (x.role === 'agency_staff' && x.agency_id === rep.agency_id);
+      }
+    }
+    if (!allowed) {
+      const f = await pool.query('SELECT 1 FROM report_followers WHERE report_id = $1 AND user_id = $2', [req.params.id, req.user.id]);
+      allowed = f.rows.length > 0;
+    }
+    if (!allowed) return res.status(403).json({ error: 'مش مسموح لك تشوف الصورة دي' });
+
+    const img = await pool.query('SELECT mime, data FROM report_resolution_photos WHERE report_id = $1', [req.params.id]);
+    if (!img.rows[0]) return res.status(404).json({ error: 'مفيش صورة إثبات لحل البلاغ ده' });
     res.set({
       'Content-Type': img.rows[0].mime,
       'Cache-Control': 'private, max-age=300',

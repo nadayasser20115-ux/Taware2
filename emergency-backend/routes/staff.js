@@ -138,6 +138,14 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
       // جدول الصور لسه ما اتعملش (batch-11-images.sql)
     }
 
+    let hasProof = false;
+    try {
+      const pr = await pool.query('SELECT 1 FROM report_resolution_photos WHERE report_id = $1', [r.id]);
+      hasProof = pr.rows.length > 0;
+    } catch {
+      // جدول إثبات الحل لسه ما اتعملش (batch-18-resolution-proof.sql)
+    }
+
     const subtypes = await pool.query(
       `SELECT st.title_ar FROM report_selected_subtypes rs
          JOIN agency_subtypes st ON st.id = rs.subtype_id
@@ -159,6 +167,7 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
     res.json({
       ...r,
       has_image: hasImage,
+      has_resolution_photo: hasProof,
       first_opened_at: openedAt,
       arrived_at: arrivedAt,
       sos: sosInfo,
@@ -168,6 +177,42 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
     });
   } catch (err) {
     console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
+// ===== صورة إثبات الحل (صورة واحدة لكل بلاغ، batch-18-resolution-proof.sql) =====
+const MAX_PROOF = 5 * 1024 * 1024;
+const isJpegBuf = (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+const isPngBuf = (b) => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+
+router.post('/reports/:id/resolution-photo', requireStaff, async (req, res) => {
+  if (!UUID_RE.test(req.params.id)) return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
+  const d = req.body && typeof req.body.data === 'string' ? req.body.data : '';
+  if (d.length > Math.ceil(MAX_PROOF * 1.4)) return res.status(413).json({ error: 'حجم الصورة كبير، الحد الأقصى 5 ميجا' });
+  const buf = Buffer.from(d, 'base64');
+  if (!buf.length) return res.status(400).json({ error: 'ابعت صورة JPG أو PNG' });
+  if (buf.length > MAX_PROOF) return res.status(413).json({ error: 'حجم الصورة كبير، الحد الأقصى 5 ميجا' });
+  // نتحقق من محتوى الملف نفسه مش من النوع اللي اتبعت
+  const mime = isJpegBuf(buf) ? 'image/jpeg' : isPngBuf(buf) ? 'image/png' : null;
+  if (!mime) return res.status(400).json({ error: 'الملف لازم يكون صورة JPG أو PNG' });
+  try {
+    const r = await pool.query(
+      'SELECT id FROM reports WHERE id = $1 AND agency_id = $2 AND deleted_at IS NULL',
+      [req.params.id, req.staff.agency_id]
+    );
+    if (!r.rows[0]) return res.status(404).json({ error: 'البلاغ غير موجود' });
+    await pool.query(
+      `INSERT INTO report_resolution_photos (report_id, mime, size_bytes, data, created_by)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (report_id) DO UPDATE
+         SET mime = EXCLUDED.mime, size_bytes = EXCLUDED.size_bytes, data = EXCLUDED.data,
+             created_by = EXCLUDED.created_by, created_at = now()`,
+      [req.params.id, mime, buf.length, buf, req.staff.id]
+    );
+    res.status(201).json({ ok: true, size: buf.length });
+  } catch (err) {
+    console.error('resolution photo upload failed:', err);
     res.status(500).json({ error: 'خطأ في السيرفر' });
   }
 });
@@ -210,6 +255,15 @@ router.patch('/reports/:id/status', requireStaff, async (req, res) => {
         current_status: rep.status,
         allowed,
       });
+    }
+
+    // REQUIRE_RESOLUTION_PROOF=true في .env يخلّي صورة الإثبات شرط قبل "تم الحل"
+    if (newStatus === 'resolved' && process.env.REQUIRE_RESOLUTION_PROOF === 'true') {
+      const pr = await client.query('SELECT 1 FROM report_resolution_photos WHERE report_id = $1', [rep.id]);
+      if (!pr.rows[0]) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'ارفع صورة إثبات الحل الأول' });
+      }
     }
 
     await client.query(
@@ -514,31 +568,6 @@ router.get('/stats', requireStaff, async (req, res) => {
       hotspots: hotspots.rows,
       recent: recent.rows,
     });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'خطأ في السيرفر' });
-  }
-});
-
-// 8) بيانات الخريطة الحرارية لجهة الموظف (نقاط [خط العرض، خط الطول، الوزن])
-// الوزن حسب أولوية البلاغ. البلاغات المدموجة والمرفوضة بتتستبعد (مش بتدل على احتياج حقيقي).
-router.get('/heatmap', requireStaff, async (req, res) => {
-  try {
-    const asked = parseInt(req.query.days, 10);
-    const days = [7, 30, 90, 365].includes(asked) ? asked : 30;
-    const r = await pool.query(
-      `SELECT latitude::float AS lat, longitude::float AS lng,
-              (CASE priority_level WHEN 'critical' THEN 1 WHEN 'high' THEN 0.8 WHEN 'medium' THEN 0.6 ELSE 0.4 END)::float AS w
-         FROM reports
-        WHERE agency_id = $1 AND deleted_at IS NULL
-          AND status NOT IN ('merged', 'rejected')
-          AND latitude IS NOT NULL AND longitude IS NOT NULL
-          AND created_at >= now() - make_interval(days => $2)
-        ORDER BY created_at DESC
-        LIMIT 5000`,
-      [req.staff.agency_id, days]
-    );
-    res.json({ days, total: r.rows.length, points: r.rows.map((x) => [x.lat, x.lng, x.w]) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'خطأ في السيرفر' });
