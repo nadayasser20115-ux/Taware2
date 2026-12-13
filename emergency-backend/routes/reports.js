@@ -435,8 +435,7 @@ router.post('/:id/image', requireAuth, rawImage, async (req, res) => {
     res.status(201).json({ ok: true, size: buf.length });
   } catch (err) {
     console.error('report image upload failed:', err);
-    // مؤقتًا للتشخيص: نرجّع كود/نص خطأ الداتابيز عشان نعرف السبب (نشيله بعد ما نحل المشكلة)
-    res.status(500).json({ error: `خطأ في السيرفر [${err.code || 'no-code'}] ${String(err.message || '').slice(0, 140)}` });
+    res.status(500).json({ error: 'خطأ في السيرفر' });
   }
 });
 
