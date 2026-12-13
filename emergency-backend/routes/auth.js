@@ -4,6 +4,8 @@ const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const requireAuth = require('../middleware/requireAuth');
 const { clientIp, makeCounter, ipLimiter } = require('../middleware/rateLimit');
+const crypto = require('crypto');
+const { sendSms } = require('../sms');
 
 const router = express.Router();
 
@@ -36,6 +38,99 @@ function makeToken(user) {
   );
 }
 
+// ===== التحقق من رقم الموبايل بكود OTP (batch-19-phone-otp.sql) =====
+// OTP_REQUIRED=false في .env بيوقف الشرط ده (للتجربة بس)
+const OTP_ON = () => process.env.OTP_REQUIRED !== 'false';
+const OTP_TTL_MS = 5 * 60 * 1000;
+const otpSecret = () => process.env.JWT_SECRET + ':phone-verify'; // سر مختلف عشان توكن التحقق ما يتقبلش كتوكن دخول
+const otpHash = (phone, code) => crypto.createHmac('sha256', otpSecret()).update(`${phone}:${code}`).digest('hex');
+const otpSendLimit = ipLimiter(10, 15 * 60 * 1000, 'محاولات كتيرة، حاول بعد شوية');
+const otpVerifyLimit = ipLimiter(30, 15 * 60 * 1000, 'محاولات كتيرة، حاول بعد شوية');
+
+function isPhoneVerified(req, phone) {
+  if (!OTP_ON()) return true;
+  try {
+    const p = jwt.verify(String(req.body.verification_token || ''), otpSecret());
+    return p.purpose === 'phone_verified' && p.phone === phone;
+  } catch {
+    return false;
+  }
+}
+async function markVerified(phone) {
+  if (!OTP_ON()) return;
+  try { await pool.query('UPDATE users SET phone_verified_at = now() WHERE phone = $1', [phone]); } catch { /* العمود لسه ما اتعملش */ }
+}
+const NOT_VERIFIED = { error: 'لازم تتحقق من رقم الموبايل بالكود الأول', code: 'phone_not_verified' };
+
+// 1) إرسال كود لرقم الموبايل
+router.post('/otp/send', otpSendLimit, async (req, res) => {
+  try {
+    const phone = normalizePhone(req.body.phone);
+    if (!phone) return res.status(400).json({ error: 'رقم الموبايل غير صحيح' });
+
+    const exists = await pool.query('SELECT 1 FROM users WHERE phone = $1 AND deleted_at IS NULL', [phone]);
+    if (exists.rows[0]) return res.status(409).json({ error: 'رقم الموبايل أو الإيميل مسجل بالفعل' });
+
+    await pool.query("DELETE FROM phone_otps WHERE created_at < now() - interval '1 hour'");
+    const recent = await pool.query(
+      "SELECT created_at FROM phone_otps WHERE phone = $1 AND created_at > now() - interval '1 hour' ORDER BY created_at DESC",
+      [phone]
+    );
+    if (recent.rows.length >= 5) return res.status(429).json({ error: 'وصلت للحد الأقصى من الأكواد، حاول بعد ساعة' });
+    if (recent.rows[0] && Date.now() - new Date(recent.rows[0].created_at).getTime() < 60 * 1000) {
+      return res.status(429).json({ error: 'استنى دقيقة قبل ما تطلب كود جديد' });
+    }
+
+    const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+    const ins = await pool.query(
+      'INSERT INTO phone_otps (phone, code_hash, expires_at) VALUES ($1, $2, $3) RETURNING id',
+      [phone, otpHash(phone, code), new Date(Date.now() + OTP_TTL_MS)]
+    );
+    try {
+      await sendSms(phone, `كود التحقق في تطبيق طوارئ: ${code}\nصالح 5 دقايق، ومتشاركوش مع حد.`);
+    } catch (smsErr) {
+      console.error('sms failed:', smsErr.message);
+      await pool.query('DELETE FROM phone_otps WHERE id = $1', [ins.rows[0].id]);
+      return res.status(502).json({ error: 'تعذر إرسال الرسالة، حاول بعد شوية' });
+    }
+    // كود تجريبي في الرد: بس لو مفيش مزوّد SMS حقيقي ومفعّل OTP_DEV_ECHO=true صراحةً
+    const echo = (process.env.SMS_PROVIDER || 'console') === 'console' && process.env.OTP_DEV_ECHO === 'true';
+    res.json({ ok: true, expires_in: OTP_TTL_MS / 1000, ...(echo ? { dev_code: code } : {}) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
+// 2) التحقق من الكود → بيرجّع توكن تحقق صالح 15 دقيقة بيتبعت مع التسجيل
+router.post('/otp/verify', otpVerifyLimit, async (req, res) => {
+  try {
+    const phone = normalizePhone(req.body.phone);
+    const code = String(req.body.code || '').trim();
+    if (!phone || !/^\d{6}$/.test(code)) return res.status(400).json({ error: 'الكود لازم يكون 6 أرقام' });
+
+    const r = await pool.query(
+      'SELECT id, code_hash, attempts FROM phone_otps WHERE phone = $1 AND expires_at > now() ORDER BY created_at DESC LIMIT 1',
+      [phone]
+    );
+    const row = r.rows[0];
+    if (!row || row.attempts >= 5) return res.status(400).json({ error: 'الكود منتهي أو المحاولات خلصت، اطلب كود جديد' });
+
+    const a = Buffer.from(otpHash(phone, code));
+    const b = Buffer.from(row.code_hash);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      await pool.query('UPDATE phone_otps SET attempts = attempts + 1 WHERE id = $1', [row.id]);
+      return res.status(400).json({ error: 'الكود غير صحيح' });
+    }
+    await pool.query('DELETE FROM phone_otps WHERE phone = $1', [phone]);
+    const token = jwt.sign({ purpose: 'phone_verified', phone }, otpSecret(), { expiresIn: '15m' });
+    res.json({ verification_token: token });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'خطأ في السيرفر' });
+  }
+});
+
 // تسجيل حساب مواطن جديد
 router.post('/register', authLimit, async (req, res) => {
   try {
@@ -52,6 +147,7 @@ router.post('/register', authLimit, async (req, res) => {
     if (!normalizedPhone) {
       return res.status(400).json({ error: 'رقم الموبايل غير صحيح' });
     }
+    if (!isPhoneVerified(req, normalizedPhone)) return res.status(400).json(NOT_VERIFIED);
 
     const passwordHash = await bcrypt.hash(password, 10);
 
@@ -63,6 +159,7 @@ router.post('/register', authLimit, async (req, res) => {
     );
 
     const user = result.rows[0];
+    await markVerified(normalizedPhone);
     res.status(201).json({ user, token: makeToken(user) });
   } catch (err) {
     if (err.code === '23505') {
@@ -88,6 +185,7 @@ router.post('/register-staff', authLimit, async (req, res) => {
     if (!normalizedPhone) {
       return res.status(400).json({ error: 'رقم الموبايل غير صحيح' });
     }
+    if (!isPhoneVerified(req, normalizedPhone)) return res.status(400).json(NOT_VERIFIED);
 
     const agency = await pool.query(
       'SELECT id FROM agencies WHERE agency_code = $1',
@@ -103,6 +201,7 @@ router.post('/register-staff', authLimit, async (req, res) => {
        VALUES ($1, $2, $3, $4, 'agency_staff', $5, FALSE, 'pending')`,
       [full_name.trim(), normalizedPhone, email || null, passwordHash, agency.rows[0].id]
     );
+    await markVerified(normalizedPhone);
 
     res.status(201).json({ message: 'تم إنشاء الحساب، وهيتفعل بعد موافقة الإدارة' });
   } catch (err) {
