@@ -402,7 +402,12 @@ const rawImage = (req, res, next) =>
 // رفع صورة للبلاغ (صاحب البلاغ بس، وخلال ساعتين من إرساله)
 router.post('/:id/image', requireAuth, rawImage, async (req, res) => {
   if (!UUID_RE.test(req.params.id)) return res.status(400).json({ error: 'رقم البلاغ غير صحيح' });
-  const buf = req.body;
+  // الصورة بتيجي JSON فيه base64 (الأضمن مع البروكسيات)، أو ملف خام image/jpeg | image/png
+  let buf = req.body;
+  if (!Buffer.isBuffer(buf) && buf && typeof buf.data === 'string') {
+    if (buf.data.length > Math.ceil(MAX_IMAGE * 1.4)) return res.status(413).json({ error: 'حجم الصورة كبير، الحد الأقصى 5 ميجا' });
+    buf = Buffer.from(buf.data, 'base64');
+  }
   if (!Buffer.isBuffer(buf) || buf.length === 0) return res.status(400).json({ error: 'ابعت صورة JPG أو PNG' });
   if (buf.length > MAX_IMAGE) return res.status(413).json({ error: 'حجم الصورة كبير، الحد الأقصى 5 ميجا' });
   // نتحقق من محتوى الملف نفسه مش من النوع اللي اتبعت بس

@@ -6,6 +6,8 @@ const { refreshAllPriorities } = require('./priority');
 
 const app = express();
 app.use(cors());
+// رفع صورة البلاغ بيجي JSON فيه الصورة base64 — محتاج حد أكبر من الافتراضي، لمسار الصورة بس
+app.use(/^\/api\/reports\/[0-9a-f-]{36}\/image$/i, express.json({ limit: '7mb' }));
 app.use(express.json());
 
 app.use('/api/auth', require('./routes/auth'));

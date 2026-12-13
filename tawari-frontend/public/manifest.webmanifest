@@ -1,0 +1,19 @@
+{
+  "name": "طوارئ — منصة الإبلاغ عن الطوارئ",
+  "short_name": "طوارئ",
+  "description": "منصة موحّدة للإبلاغ عن حالات الطوارئ ومتابعتها",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#172b4d",
+  "theme_color": "#172b4d",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

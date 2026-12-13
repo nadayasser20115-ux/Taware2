@@ -3,6 +3,20 @@ import { api, getToken, setToken } from './api'
 import { metaForAgency } from './agencyMeta'
 
 const AuthContext = createContext(null)
+
+// نسخة من بيانات المستخدم عشان الموقع يفتح مسجّل دخول حتى من غير إنترنت (في نفس مكان التوكن)
+const USER_KEY = 'tawari_user'
+const saveUser = (u, remember) => {
+  const persistent = remember ?? !!localStorage.getItem('tawari_token')
+  try {
+    localStorage.removeItem(USER_KEY)
+    sessionStorage.removeItem(USER_KEY)
+    ;(persistent ? localStorage : sessionStorage).setItem(USER_KEY, JSON.stringify(u))
+  } catch { /* التخزين غير متاح */ }
+}
+const readUser = () => {
+  try { return JSON.parse(localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY) || 'null') } catch { return null }
+}
 export const useAuth = () => useContext(AuthContext)
 
 export function AuthProvider({ children }) {
@@ -13,8 +27,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!getToken()) return
     api('/auth/me')
-      .then(setUser)
-      .catch(() => setToken(null))
+      .then((u) => { setUser(u); saveUser(u) })
+      .catch((e) => {
+        // مفيش نت: نكمّل بآخر نسخة محفوظة من المستخدم بدل ما نطلّعه من حسابه
+        if (e.network) { const c = readUser(); if (c) setUser(c) } else setToken(null)
+      })
       .finally(() => setLoading(false))
   }, [])
 
@@ -38,6 +55,7 @@ export function AuthProvider({ children }) {
       body: { identifier, phone: identifier, password, agency_code: opts.agency_code || undefined, account_type: opts.account_type },
     })
     setToken(data.token, opts.remember !== false)
+    saveUser(data.user, opts.remember !== false)
     setUser(data.user)
     return data.user
   }, [])

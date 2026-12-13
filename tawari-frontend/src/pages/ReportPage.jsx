@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { EGYPT_OUT_MSG, isInEgypt } from '../egypt'
 import { api, uploadReportImage } from '../api'
+import { enqueue } from '../offlineQueue'
+import QueuedDone from '../components/QueuedDone'
 import { useAuth } from '../auth'
 import Icon from '../components/Icons'
 import { LoadingModal } from '../components/Modal'
@@ -31,25 +33,39 @@ function Steps({ now }) {
 // حدود الخريطة الافتراضية = مصر كلها
 const EGYPT_BBOX = '24.7,21.9,37.0,31.8'
 const DRAFT_KEY = 'tawari_report_draft'
-// بنصغّر الصورة قبل الرفع (أقصى ضلع 1600) وبنحوّلها JPEG عشان الرفع يبقى سريع وخفيف
-function shrinkImage(dataUrl, maxSide = 1600) {
+// بنصغّر الصورة قبل الرفع ونحوّلها JPEG، ونقلّل الجودة/المقاس تدريجيًا لحد ما تبقى أقل من ~500 كيلوبايت
+// (أغلب السيرفرات والبروكسيات بتقفل الطلبات الكبيرة)
+function shrinkImage(dataUrl, targetBytes = 500 * 1024) {
   return new Promise((resolve, reject) => {
     const img = new Image()
     img.onload = () => {
-      const k = Math.min(1, maxSide / Math.max(img.width, img.height))
-      const c = document.createElement('canvas')
-      c.width = Math.max(1, Math.round(img.width * k))
-      c.height = Math.max(1, Math.round(img.height * k))
-      const ctx = c.getContext('2d')
-      ctx.fillStyle = '#fff'
-      ctx.fillRect(0, 0, c.width, c.height)
-      ctx.drawImage(img, 0, 0, c.width, c.height)
-      c.toBlob((b) => (b ? resolve(b) : reject(new Error('تعذر تجهيز الصورة'))), 'image/jpeg', 0.82)
+      const steps = [[1600, 0.82], [1400, 0.75], [1200, 0.7], [1024, 0.65], [900, 0.6], [720, 0.55]]
+      const draw = (maxSide, q) => new Promise((res) => {
+        const k = Math.min(1, maxSide / Math.max(img.width, img.height))
+        const c = document.createElement('canvas')
+        c.width = Math.max(1, Math.round(img.width * k))
+        c.height = Math.max(1, Math.round(img.height * k))
+        const ctx = c.getContext('2d')
+        ctx.fillStyle = '#fff'
+        ctx.fillRect(0, 0, c.width, c.height)
+        ctx.drawImage(img, 0, 0, c.width, c.height)
+        c.toBlob((b) => res(b), 'image/jpeg', q)
+      })
+      ;(async () => {
+        let last = null
+        for (const [side, q] of steps) {
+          last = await draw(side, q)
+          if (!last) return reject(new Error('تعذر تجهيز الصورة'))
+          if (last.size <= targetBytes) break
+        }
+        resolve(last)
+      })()
     }
     img.onerror = () => reject(new Error('الصورة غير صالحة'))
     img.src = dataUrl
   })
 }
+
 const readDraft = (agencyId) => {
   try {
     const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null')
@@ -152,16 +168,24 @@ export default function ReportPage() {
   const create = async () => {
     setBusy(true)
     setError('')
+    const path = isSos ? '/reports/sos' : '/reports'
+    const payload = {
+      agency_id: agencyId, latitude: Number(lat), longitude: Number(lng), description: desc,
+      address_text: address, subtype_ids: unknown ? [] : picked, is_unknown_subtype: unknown,
+      is_sos: isSos, idempotency_key: idem.current,
+      ...(isSos && !user ? { guest_name: guestName.trim() || undefined, guest_phone: guestPhone.trim() || undefined } : {}),
+    }
+    // مفيش نت: نحفظ البلاغ على الجهاز، وبيتبعت لوحده لما النت يرجع (بنفس المفتاح فمش بيتكرر)
+    const saveOffline = async () => {
+      const blob = photo ? await shrinkImage(photo).catch(() => null) : null
+      await enqueue({ id: idem.current, kind: isSos ? 'sos' : 'report', path, body: payload, photo: blob, userId: user?.id || null })
+      sessionStorage.removeItem(DRAFT_KEY)
+      setDups(null)
+      setDone({ queued: true, isSos })
+    }
     try {
-      const data = await api(isSos ? '/reports/sos' : '/reports', {
-        method: 'POST',
-        body: {
-          agency_id: agencyId, latitude: Number(lat), longitude: Number(lng), description: desc,
-          address_text: address, subtype_ids: unknown ? [] : picked, is_unknown_subtype: unknown,
-          is_sos: isSos, idempotency_key: idem.current,
-          ...(isSos && !user ? { guest_name: guestName.trim() || undefined, guest_phone: guestPhone.trim() || undefined } : {}),
-        },
-      })
+      if (!navigator.onLine) { await saveOffline(); return }
+      const data = await api(path, { method: 'POST', body: payload })
       sessionStorage.removeItem(DRAFT_KEY)
       setDups(null)
       // الصورة بتترفع للسيرفر مع البلاغ وتظهر للجهة. لو فشلت البلاغ نفسه بيفضل متسجّل.
@@ -179,6 +203,9 @@ export default function ReportPage() {
       }
       setDone({ code: data.report.tracking_code, at: new Date(data.report.created_at || Date.now()), joined: false, photoStatus, photoError })
     } catch (e) {
+      if (e.network) {
+        try { await saveOffline(); return } catch { /* التخزين المحلي مش متاح */ }
+      }
       setError(e.message)
     } finally {
       setBusy(false)
@@ -228,6 +255,7 @@ export default function ReportPage() {
   const err = error && <div className="rf__err">{error}</div>
 
   // ===== تم الإرسال =====
+  if (done?.queued) return <QueuedDone isSos={done.isSos} />
   if (done) {
     return (
       <main className="rf">

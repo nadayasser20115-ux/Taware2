@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { enqueue } from '../offlineQueue'
+import QueuedDone from '../components/QueuedDone'
 import { useAuth } from '../auth'
 import { AGENCY_META, metaForAgency } from '../agencyMeta'
 import { EGYPT_OUT_MSG, isInEgypt } from '../egypt'
@@ -115,22 +117,29 @@ export default function SosPage() {
     if (v) { setError(v); setStep('form'); return }
     setBusy(true)
     setError('')
+    const payload = {
+      agency_id: selectedAgency.id, latitude: Number(lat), longitude: Number(lng),
+      address_text: address.trim() || undefined, guest_phone: cleanPhone,
+      description: `طلب مساعدة عاجلة (SOS) — ${selected.title}`,
+      subtype_ids: [], is_unknown_subtype: false, is_sos: true, idempotency_key: idem.current,
+    }
+    // مفيش نت: البلاغ بيتحفظ على الجهاز وبيتبعت أول ما النت يرجع (ولازم نوضّح إنه لسه ما وصلش)
+    const saveOffline = async () => {
+      await enqueue({ id: idem.current, kind: 'sos', path: '/reports/sos', body: payload, photo: null, userId: user?.id || null })
+      setDone({ queued: true })
+    }
     try {
-      const data = await api('/reports/sos', {
-        method: 'POST',
-        body: {
-          agency_id: selectedAgency.id, latitude: Number(lat), longitude: Number(lng),
-          address_text: address.trim() || undefined, guest_phone: cleanPhone,
-          description: `طلب مساعدة عاجلة (SOS) — ${selected.title}`,
-          subtype_ids: [], is_unknown_subtype: false, is_sos: true, idempotency_key: idem.current,
-        },
-      })
+      if (!navigator.onLine) { await saveOffline(); return }
+      const data = await api('/reports/sos', { method: 'POST', body: payload })
       setDone({
         code: data.report.tracking_code, at: new Date(data.report.created_at || Date.now()),
         type: selected.title, agency: selectedAgency.name_ar, phone: cleanPhone,
         where: address.trim() || `${lat}, ${lng}`,
       })
     } catch (e) {
+      if (e.network) {
+        try { await saveOffline(); return } catch { /* التخزين المحلي مش متاح */ }
+      }
       setError(e.message)
     } finally {
       setBusy(false)
@@ -141,6 +150,7 @@ export default function SosPage() {
   const err = error && <div className="rf__err">{error}</div>
 
   // ===== تم الإرسال =====
+  if (done?.queued) return <QueuedDone isSos />
   if (done) {
     return (
       <main className="rf">

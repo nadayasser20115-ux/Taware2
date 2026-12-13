@@ -7,18 +7,26 @@ export const setToken = (t, remember = true) => {
   localStorage.removeItem(KEY)
   sessionStorage.removeItem(KEY)
   if (t) (remember ? localStorage : sessionStorage).setItem(KEY, t)
+  else {
+    // تسجيل خروج: نمسح نسخة المستخدم المحفوظة للعمل بدون نت
+    localStorage.removeItem('tawari_user')
+    sessionStorage.removeItem('tawari_user')
+  }
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+// خطأ انقطاع اتصال (مفيش نت أو السيرفر واقف) — عشان نفرّقه عن رفض السيرفر
+const networkError = (msg) => Object.assign(new Error(msg), { network: true })
+
+export async function api(path, { method = 'GET', body, auth = true } = {}) {
   const headers = {}
   if (body) headers['Content-Type'] = 'application/json'
-  const token = getToken()
+  const token = auth ? getToken() : null
   if (token) headers.Authorization = `Bearer ${token}`
   let res
   try {
     res = await fetch(`${API_BASE}/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined })
   } catch {
-    throw new Error('تعذر الاتصال بالسيرفر، تأكد إنه شغّال')
+    throw networkError('تعذر الاتصال بالسيرفر، تأكد إنه شغّال')
   }
   let data = null
   try { data = await res.json() } catch { /* no body */ }
@@ -26,6 +34,8 @@ export async function api(path, { method = 'GET', body } = {}) {
     const err = new Error(data?.error || 'حصل خطأ، حاول تاني')
     err.status = res.status
     err.data = data
+    // 502/503/504 أو خطأ سيرفر من غير JSON = السيرفر/البروكسي واقف (مش رفض من التطبيق): نتعامل معاه زي انقطاع النت
+    if ((res.status >= 502 && res.status <= 504) || (!data && res.status >= 500)) err.network = true
     throw err
   }
   return data
@@ -51,20 +61,34 @@ export const TRANSITIONS = {
 }
 
 // رفع صورة بلاغ (blob من نوع image/jpeg أو image/png)
+// بتتبعت JSON فيه الصورة base64 (نفس نوع باقي الطلبات، فمبيتعطلش في البروكسي زي الملفات الخام)
+const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader()
+  r.onload = () => resolve(String(r.result).split(',')[1] || '')
+  r.onerror = () => reject(new Error('تعذر قراءة الصورة'))
+  r.readAsDataURL(blob)
+})
+
 export async function uploadReportImage(reportId, blob) {
-  const headers = { 'Content-Type': blob.type }
+  const headers = { 'Content-Type': 'application/json' }
   const token = getToken()
   if (token) headers.Authorization = `Bearer ${token}`
+  const body = JSON.stringify({ mime: blob.type, data: await blobToBase64(blob) })
+  const kb = Math.round(blob.size / 1024)
   let res
-  try {
-    res = await fetch(`${API_BASE}/api/reports/${reportId}/image`, { method: 'POST', headers, body: blob })
-  } catch {
-    throw new Error('تعذر الاتصال بالسيرفر')
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      res = await fetch(`${API_BASE}/api/reports/${reportId}/image`, { method: 'POST', headers, body })
+      break
+    } catch {
+      if (attempt === 1) throw networkError(`تعذر الاتصال بالسيرفر أثناء رفع الصورة (${kb} كيلوبايت)`)
+      await new Promise((r) => setTimeout(r, 1200))
+    }
   }
   if (!res.ok) {
     let data = null
     try { data = await res.json() } catch { /* no body */ }
-    throw new Error(data?.error || 'ما قدرناش نرفع الصورة')
+    throw new Error(data?.error || `السيرفر رفض الصورة (كود ${res.status}، ${kb} كيلوبايت)`)
   }
 }
 
