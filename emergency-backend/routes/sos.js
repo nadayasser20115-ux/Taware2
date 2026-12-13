@@ -273,8 +273,9 @@ router.post('/', optionalAuth, createLimit, async (req, res) => {
       const ex = await pool.query('SELECT id FROM sos_incidents WHERE idempotency_key = $1', [idem]).catch(() => null);
       if (ex?.rows[0]) return res.json({ ...(await incidentView(pool, ex.rows[0].id)), already_submitted: true });
     }
-    console.error(err);
-    res.status(500).json({ error: 'خطأ في السيرفر' });
+    console.error('sos create failed:', err);
+    // مؤقتًا للتشخيص: كود/نص خطأ الداتابيز (نشيله بعد ما نحل المشكلة)
+    res.status(500).json({ error: `خطأ في السيرفر [${err.code || 'no-code'}] ${String(err.message || '').slice(0, 160)}` });
   } finally {
     client.release();
   }
