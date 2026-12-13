@@ -11,7 +11,7 @@ const router = express.Router();
 
 // حدود ضد تخمين كلمات المرور والتسجيل الجماعي (في الذاكرة)
 const authLimit = ipLimiter(30, 15 * 60 * 1000, 'محاولات كتيرة، حاول بعد شوية');
-const loginFails = makeCounter(8, 15 * 60 * 1000); // محاولات فاشلة لنفس الحساب+الجهاز
+const loginFails = makeCounter(4, 15 * 60 * 1000); // محاولات فاشلة لنفس الحساب+الجهاز
 
 // توحيد رقم الموبايل لصيغة +20XXXXXXXXXX
 function normalizePhone(input) {
