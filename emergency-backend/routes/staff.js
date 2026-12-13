@@ -102,7 +102,7 @@ router.get('/reports/:id', requireStaff, async (req, res) => {
 
     let hasImage = false;
     try {
-      const im = await pool.query('SELECT 1 FROM report_images WHERE report_id = $1', [r.id]);
+      const im = await pool.query('SELECT 1 FROM report_photos WHERE report_id = $1', [r.id]);
       hasImage = im.rows.length > 0;
     } catch {
       // جدول الصور لسه ما اتعملش (batch-11-images.sql)

@@ -425,7 +425,7 @@ router.post('/:id/image', requireAuth, rawImage, async (req, res) => {
       return res.status(400).json({ error: 'انتهت مهلة إضافة صورة للبلاغ ده' });
     }
     await pool.query(
-      `INSERT INTO report_images (report_id, mime, size_bytes, data, created_by)
+      `INSERT INTO report_photos (report_id, mime, size_bytes, data, created_by)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (report_id) DO UPDATE
          SET mime = EXCLUDED.mime, size_bytes = EXCLUDED.size_bytes, data = EXCLUDED.data,
@@ -434,8 +434,9 @@ router.post('/:id/image', requireAuth, rawImage, async (req, res) => {
     );
     res.status(201).json({ ok: true, size: buf.length });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'خطأ في السيرفر' });
+    console.error('report image upload failed:', err);
+    // مؤقتًا للتشخيص: نرجّع كود/نص خطأ الداتابيز عشان نعرف السبب (نشيله بعد ما نحل المشكلة)
+    res.status(500).json({ error: `خطأ في السيرفر [${err.code || 'no-code'}] ${String(err.message || '').slice(0, 140)}` });
   }
 });
 
@@ -467,7 +468,7 @@ router.get('/:id/image', requireAuth, async (req, res) => {
     }
     if (!allowed) return res.status(403).json({ error: 'مش مسموح لك تشوف الصورة دي' });
 
-    const img = await pool.query('SELECT mime, data FROM report_images WHERE report_id = $1', [req.params.id]);
+    const img = await pool.query('SELECT mime, data FROM report_photos WHERE report_id = $1', [req.params.id]);
     if (!img.rows[0]) return res.status(404).json({ error: 'مفيش صورة للبلاغ ده' });
     res.set({
       'Content-Type': img.rows[0].mime,
