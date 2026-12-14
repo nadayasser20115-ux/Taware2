@@ -11,10 +11,21 @@ export function getCtx() {
   return ctx
 }
 
+export const isAudioRunning = () => !!ctx && ctx.state === 'running'
+
 export async function unlockAudio() {
   const c = getCtx()
-  if (c && c.state === 'suspended') {
-    try { await c.resume() } catch { /* المتصفح لسه مانع */ }
+  if (c && c.state !== 'running') {
+    try {
+      const p = c.resume() // لازم يتنادى جوه نفس حدث الضغطة، قبل أي await
+      // نغمة صامتة جوه الضغطة: موبايلات (خصوصًا iOS) مش بتفتح الصوت من غيرها
+      const s = c.createBufferSource()
+      s.buffer = c.createBuffer(1, 1, 22050)
+      s.connect(c.destination)
+      s.start(0)
+      // resume() خارج ضغطة ممكن يفضل معلّق لحد ما المستخدم يتفاعل، فمش بنستناه أكتر من لحظة
+      await Promise.race([p, new Promise((r) => setTimeout(r, 300))])
+    } catch { /* المتصفح لسه مانع */ }
   }
   return !!c && c.state === 'running'
 }
