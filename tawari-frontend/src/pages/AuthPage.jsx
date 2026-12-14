@@ -100,15 +100,15 @@ export default function AuthPage({ mode = 'login' }) {
     return () => clearTimeout(t)
   }, [cooldown])
   const set = (k) => (e) => {
-    if (k === 'phone') setVtoken('') // تغيير الرقم يلغي التحقق السابق
+    if (k === 'email') setVtoken('') // تغيير الإيميل يلغي التحقق السابق
     setF({ ...f, [k]: e.target.value })
   }
   const sendOtp = async () => {
-    const d = await api('/auth/otp/send', { method: 'POST', auth: false, body: { phone: f.phone } })
+    const d = await api('/auth/otp/send', { method: 'POST', auth: false, body: { email: f.email, phone: f.phone } })
     setStage('code')
     setCode('')
     setCooldown(60)
-    setInfo(d.dev_code ? `كود تجريبي (وضع التطوير): ${d.dev_code}` : 'بعتنا كود التحقق برسالة على رقم موبايلك')
+    setInfo(d.dev_code ? `كود تجريبي (وضع التطوير): ${d.dev_code}` : 'بعتنا كود التحقق على إيميلك (شوف الـSpam لو ما لقيتوش)')
   }
   const resend = async () => {
     setError('')
@@ -146,7 +146,7 @@ export default function AuthPage({ mode = 'login' }) {
       }
       let vt = vtoken
       if (!vt) {
-        const v = await api('/auth/otp/verify', { method: 'POST', auth: false, body: { phone: f.phone, code: code.trim() } })
+        const v = await api('/auth/otp/verify', { method: 'POST', auth: false, body: { email: f.email, code: code.trim() } })
         vt = v.verification_token
         setVtoken(vt)
       }
@@ -157,7 +157,7 @@ export default function AuthPage({ mode = 'login' }) {
           body: {
             full_name: f.full_name,
             phone: f.phone,
-            email: f.email || undefined,
+            email: f.email,
             password: f.password,
             agency_code: f.agency_code,
             verification_token: vt,
@@ -167,7 +167,7 @@ export default function AuthPage({ mode = 'login' }) {
         return
       }
 
-      await register({ full_name: f.full_name, phone: f.phone, email: f.email || undefined, password: f.password, verification_token: vt })
+      await register({ full_name: f.full_name, phone: f.phone, email: f.email, password: f.password, verification_token: vt })
       navigate(location.state?.from || '/services', { replace: true })
     } catch (err) {
       setError(err.message)
@@ -247,7 +247,7 @@ export default function AuthPage({ mode = 'login' }) {
               </>
             ) : stage === 'code' ? (
               <>
-                <p className="au-sub">أرسلنا كودًا من 6 أرقام على الرقم <b dir="ltr">{f.phone}</b></p>
+                <p className="au-sub">أرسلنا كودًا من 6 أرقام على الإيميل <b dir="ltr">{f.email}</b></p>
                 <Field label="كود التحقق" icon="lock">
                   <input
                     value={code}
@@ -279,7 +279,7 @@ export default function AuthPage({ mode = 'login' }) {
                 {isStaff ? (
                   <>
                     <Field label="البريد الالكتروني" icon="mail">
-                      <input type="email" value={f.email} onChange={set('email')} placeholder="name@example.com" dir="ltr" style={{ textAlign: 'right' }} />
+                      <input type="email" value={f.email} onChange={set('email')} placeholder="name@example.com" dir="ltr" style={{ textAlign: 'right' }} required />
                     </Field>
                     <div className="au-two">
                       <Field label="رقم الموبايل" icon="phone">
@@ -296,7 +296,7 @@ export default function AuthPage({ mode = 'login' }) {
                       <input value={f.phone} onChange={set('phone')} inputMode="tel" placeholder="مثال: 01xxxxxxxxx" dir="ltr" style={{ textAlign: 'right' }} required />
                     </Field>
                     <Field label="البريد الالكتروني" icon="mail">
-                      <input type="email" value={f.email} onChange={set('email')} placeholder="name@example.com" dir="ltr" style={{ textAlign: 'right' }} />
+                      <input type="email" value={f.email} onChange={set('email')} placeholder="name@example.com" dir="ltr" style={{ textAlign: 'right' }} required />
                     </Field>
                   </div>
                 )}
