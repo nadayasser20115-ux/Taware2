@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
@@ -89,32 +89,12 @@ export default function AuthPage({ mode = 'login' }) {
   const [info, setInfo] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  // التحقق من الموبايل بكود OTP: stage = 'code' يعني بنستنى المستخدم يدخل الكود
-  const [stage, setStage] = useState(null)
-  const [code, setCode] = useState('')
-  const [vtoken, setVtoken] = useState('')
-  const [cooldown, setCooldown] = useState(0)
-  useEffect(() => {
-    if (cooldown <= 0) return undefined
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000)
-    return () => clearTimeout(t)
-  }, [cooldown])
+  
   const set = (k) => (e) => {
-    if (k === 'email') setVtoken('') // تغيير الإيميل يلغي التحقق السابق
-    setF({ ...f, [k]: e.target.value })
-  }
-  const sendOtp = async () => {
-    const d = await api('/auth/otp/send', { method: 'POST', auth: false, body: { email: f.email, phone: f.phone } })
-    setStage('code')
-    setCode('')
-    setCooldown(60)
-    setInfo(d.dev_code ? `كود تجريبي (وضع التطوير): ${d.dev_code}` : 'بعتنا كود التحقق على إيميلك (شوف الـSpam لو ما لقيتوش)')
-  }
-  const resend = async () => {
-    setError('')
-    setBusy(true)
-    try { await sendOtp() } catch (err) { setError(err.message) } finally { setBusy(false) }
-  }
+  setF({ ...f, [k]: e.target.value })
+}
+  
+  
   const isStaff = type === 'staff'
 
   const submit = async (e) => {
@@ -139,18 +119,8 @@ export default function AuthPage({ mode = 'login' }) {
         return
       }
 
-      // الخطوة 1: نبعت كود التحقق لرقم الموبايل. الخطوة 2: نتحقق منه ونكمّل التسجيل.
-      if (stage !== 'code' && !vtoken) {
-        await sendOtp()
-        return
-      }
-      let vt = vtoken
-      if (!vt) {
-        const v = await api('/auth/otp/verify', { method: 'POST', auth: false, body: { email: f.email, code: code.trim() } })
-        vt = v.verification_token
-        setVtoken(vt)
-      }
-
+    
+      
       if (isStaff) {
         await api('/auth/register-staff', {
           method: 'POST',
@@ -160,14 +130,14 @@ export default function AuthPage({ mode = 'login' }) {
             email: f.email,
             password: f.password,
             agency_code: f.agency_code,
-            verification_token: vt,
+            
           },
         })
         navigate('/login?type=staff', { replace: true, state: { notice: 'تم إنشاء الحساب، وهيتفعل بعد موافقة الإدارة. بعدها تقدر تسجّل دخول.' } })
         return
       }
 
-      await register({ full_name: f.full_name, phone: f.phone, email: f.email, password: f.password, verification_token: vt })
+      await register({ full_name: f.full_name, phone: f.phone, email: f.email, password: f.password })
       navigate(location.state?.from || '/services', { replace: true })
     } catch (err) {
       setError(err.message)
@@ -245,32 +215,8 @@ export default function AuthPage({ mode = 'login' }) {
                 </button>
                 <p className="au-switch">ليس لديك حساب؟ <Link to={`/register${isStaff ? '?type=staff' : ''}`} state={location.state} className="au-red">إنشاء حساب جديد</Link></p>
               </>
-            ) : stage === 'code' ? (
-              <>
-                <p className="au-sub">أرسلنا كودًا من 6 أرقام على الإيميل <b dir="ltr">{f.email}</b></p>
-                <Field label="كود التحقق" icon="lock">
-                  <input
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    placeholder="------"
-                    dir="ltr"
-                    style={{ textAlign: 'center', letterSpacing: 6 }}
-                    required
-                  />
-                </Field>
-                <button className="au-submit" disabled={busy || code.length !== 6}>
-                  {busy ? 'لحظة...' : <>تأكيد وإنشاء الحساب <Icon name="arrowLeft" size={16} /></>}
-                </button>
-                <p className="au-switch">
-                  <button type="button" className="au-link" disabled={busy || cooldown > 0} onClick={resend}>
-                    {cooldown > 0 ? `إعادة الإرسال بعد ${cooldown} ثانية` : 'إعادة إرسال الكود'}
-                  </button>
-                  {' · '}
-                  <button type="button" className="au-link" onClick={() => { setStage(null); setError(''); setInfo('') }}>تعديل البيانات</button>
-                </p>
-              </>
+            
+              
             ) : (
               <>
                 <Field label="الاسم بالكامل" icon="user">
