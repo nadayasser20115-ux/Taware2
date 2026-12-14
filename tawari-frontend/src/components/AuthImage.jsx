@@ -9,9 +9,10 @@ export default function AuthImage({ reportId, kind = 'report', alt = kind === 'r
   useEffect(() => {
     let alive = true
     let made = null
+    const fetchUrl = kind === 'resolution' ? fetchResolutionImageUrl : fetchReportImageUrl
     setUrl(null)
     setFailed(false)
-    (kind === 'resolution' ? fetchResolutionImageUrl : fetchReportImageUrl)(reportId)
+    fetchUrl(reportId)
       .then((u) => { made = u; if (alive) setUrl(u); else URL.revokeObjectURL(u) })
       .catch(() => { if (alive) setFailed(true) })
     return () => { alive = false; if (made) URL.revokeObjectURL(made) }
