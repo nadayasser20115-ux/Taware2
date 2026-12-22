@@ -1,0 +1,46 @@
+@startuml Tawarie-Sequence-ResolveReport
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam sequenceArrowThickness 1
+skinparam sequenceLifeLineBorderColor #172B4D
+skinparam participant {
+  BackgroundColor #E8EDF5
+  BorderColor #172B4D
+}
+autonumber
+
+actor "Agency Staff" as STF
+participant "Staff Dashboard\n(React)" as UI
+participant "Staff Controller" as CTRL
+participant "Report Service" as SVC
+participant "Report Repository" as REPO
+participant "Notification Service" as NOTIF
+participant "Citizen" as CIT
+
+STF -> UI : open assigned report
+UI -> CTRL : GET /api/staff/reports/{id}
+CTRL -> SVC : getReport(id)
+SVC -> REPO : findById(id)
+REPO --> SVC : report
+SVC --> CTRL : report
+CTRL --> UI : 200 report
+UI --> STF : report details
+
+STF -> UI : set status = "Resolved" + resolution photo
+UI -> CTRL : PATCH /api/staff/reports/{id}/status
+CTRL -> SVC : updateStatus(id, RESOLVED, photo)
+alt status = Resolved and no proof attached
+  SVC --> CTRL : ResolutionProofRequired
+  CTRL --> UI : 422 Unprocessable Entity
+  UI --> STF : ask for proof photo
+else proof attached
+  SVC -> REPO : update(status, resolvedAt)
+  REPO --> SVC : ok
+  SVC -> NOTIF : notifyReport(id, "report resolved")
+  NOTIF -> CIT : notification
+  SVC --> CTRL : updated report
+  CTRL --> UI : 200 OK
+  UI --> STF : status updated
+end
+@enduml

@@ -1,0 +1,42 @@
+@startuml Tawarie-Sequence-FileReport
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam sequenceArrowThickness 1
+skinparam sequenceLifeLineBorderColor #172B4D
+skinparam participant {
+  BackgroundColor #E8EDF5
+  BorderColor #172B4D
+}
+autonumber
+
+actor "Citizen" as CIT
+participant "Report Form\n(React)" as UI
+participant "Report Controller" as CTRL
+participant "Auth Middleware" as AUTH
+participant "Report Service" as SVC
+participant "Agency Router" as ROUTER
+participant "Report Repository" as REPO
+participant "Notification Service" as NOTIF
+
+CIT -> UI : fill type, description, location, photo
+UI -> CTRL : POST /api/reports (JWT, dto)
+CTRL -> AUTH : verifyToken(jwt)
+AUTH --> CTRL : userId, role = CITIZEN
+CTRL -> SVC : createReport(userId, dto)
+SVC -> ROUTER : selectAgency(type, governorate)
+ROUTER --> SVC : agency
+alt validation fails
+  SVC --> CTRL : ValidationError
+  CTRL --> UI : 400 Bad Request
+  UI --> CIT : show field errors
+else valid
+  SVC -> REPO : save(report)
+  REPO --> SVC : report + reportNumber
+  SVC -> NOTIF : notifyReport(reportId, "report received")
+  NOTIF --> SVC : ok
+  SVC --> CTRL : report
+  CTRL --> UI : 201 Created { reportNumber }
+  UI --> CIT : confirmation + tracking number
+end
+@enduml

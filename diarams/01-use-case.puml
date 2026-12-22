@@ -1,0 +1,82 @@
+@startuml Tawarie-UseCase
+left to right direction
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam usecase {
+  BackgroundColor #F5F7FA
+  BorderColor #172B4D
+  ArrowColor #172B4D
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #172B4D
+}
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #172B4D
+}
+
+actor "User" as USR
+actor "Citizen" as CIT
+actor "Agency Staff" as STF
+actor "Administrator" as ADM
+
+USR <|-- CIT
+USR <|-- STF
+USR <|-- ADM
+
+rectangle "Tawarie — Emergency Reporting Platform" {
+
+  usecase "Register Account" as UC1
+  usecase "Verify Email (OTP)" as UC2
+  usecase "Sign In" as UC3
+
+  usecase "File Emergency Report" as UC4
+  usecase "Locate Incident" as UC5
+  usecase "Upload Photo" as UC6
+  usecase "Request Urgent Help (SOS)" as UC7
+
+  usecase "Track Report" as UC8
+  usecase "Follow Report" as UC9
+  usecase "View Notifications" as UC10
+  usecase "Contact Support" as UC11
+  usecase "Manage Account" as UC12
+
+  usecase "Review Assigned Reports" as UC13
+  usecase "Update Report Status" as UC14
+  usecase "Attach Resolution Proof" as UC15
+
+  usecase "Manage Agencies" as UC16
+  usecase "Manage Staff Accounts" as UC17
+}
+
+CIT -- UC1
+CIT -- UC3
+CIT -- UC4
+CIT -- UC7
+CIT -- UC8
+CIT -- UC10
+CIT -- UC11
+CIT -- UC12
+
+STF -- UC13
+STF -- UC14
+
+ADM -- UC16
+ADM -- UC17
+
+UC1 .> UC2 : <<include>>
+UC4 .> UC5 : <<include>>
+UC4 .> UC7 : <<extend>>
+UC6 .> UC4 : <<extend>>
+UC9 .> UC8 : <<extend>>
+UC15 .> UC14 : <<extend>>
+
+note bottom of UC4
+  Every Must-have user story from the
+  backlog is covered by at least one
+  use case (scope rule, Lab 3).
+end note
+
+@enduml

@@ -1,0 +1,139 @@
+@startuml Tawarie-Class
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultFontName SansSerif
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #172B4D
+  ArrowColor #172B4D
+  HeaderBackgroundColor #E8EDF5
+}
+
+class User {
+  - id : UUID
+  - fullName : String
+  - phone : String
+  - email : String
+  - passwordHash : String
+  - role : Role
+  - emailVerified : boolean
+  - createdAt : Date
+  + register() : User
+  + signIn(password) : Token
+  + updateProfile(dto) : void
+  + changePassword(old, new) : boolean
+}
+
+class Citizen {
+  - governorate : String
+  + fileReport(dto) : Report
+  + followReport(reportId) : void
+}
+
+class AgencyStaff {
+  - agencyId : UUID
+  - jobTitle : String
+  + reviewReports() : Report[]
+  + updateStatus(reportId, status) : void
+  + attachResolutionProof(reportId, photo) : void
+}
+
+class Administrator {
+  + createAgency(dto) : Agency
+  + createStaffAccount(dto) : AgencyStaff
+  + viewDashboard() : Statistics
+}
+
+class Agency {
+  - id : UUID
+  - name : String
+  - type : EmergencyType
+  - governorate : String
+  - contactPhone : String
+  + assignReport(report) : void
+}
+
+class Report {
+  - id : UUID
+  - reportNumber : String
+  - type : EmergencyType
+  - subCategory : String
+  - description : String
+  - severity : Severity
+  - dangerToLife : boolean
+  - status : ReportStatus
+  - priority : int
+  - latitude : double
+  - longitude : double
+  - address : String
+  - createdAt : Date
+  - resolvedAt : Date
+  + submit() : Report
+  + updateStatus(newStatus) : void
+  + calculatePriority() : int
+}
+
+class ReportImage {
+  - id : UUID
+  - imageUrl : String
+  - uploadedAt : Date
+}
+
+class ReportFollower {
+  - id : UUID
+  - subscribedAt : Date
+}
+
+class Notification {
+  - id : UUID
+  - title : String
+  - body : String
+  - isRead : boolean
+  - createdAt : Date
+  + markAsRead() : void
+}
+
+class SOSRequest {
+  - id : UUID
+  - createdAt : Date
+  - status : SOSStatus
+  + escalate() : void
+}
+
+class SupportMessage {
+  - id : UUID
+  - body : String
+  - createdAt : Date
+}
+
+class Feedback {
+  - id : UUID
+  - rating : int
+  - comment : String
+}
+
+User <|-- Citizen
+User <|-- AgencyStaff
+User <|-- Administrator
+
+Citizen "1" -- "0..*" Report : files >
+Agency "1" -- "0..*" Report : receives >
+Agency "1" -- "1..*" AgencyStaff : employs >
+Agency "0..1" -- "0..*" SOSRequest : handles >
+
+Report "1" *-- "0..*" ReportImage : contains >
+Report "1" *-- "0..*" ReportFollower : tracked by >
+Citizen "1" -- "0..*" ReportFollower : subscribes >
+Report "1" -- "0..*" Notification : triggers >
+User "1" -- "0..*" Notification : receives >
+Citizen "1" -- "0..*" SupportMessage : writes >
+Citizen "1" -- "0..*" Feedback : submits >
+
+note right of Report
+  A report belongs to exactly one citizen
+  and exactly one agency; it keeps 0..*
+  images and 0..* followers.
+end note
+
+@enduml

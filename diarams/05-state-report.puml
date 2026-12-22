@@ -1,0 +1,34 @@
+@startuml Tawarie-State-Report
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam state {
+  BackgroundColor #F5F7FA
+  BorderColor #172B4D
+  ArrowColor #172B4D
+}
+
+[*] --> Received : submit()
+
+Received --> UnderReview : assignToAgency()
+Received --> Rejected : reject() [invalid or duplicate]
+
+UnderReview --> InProgress : startProcessing() [agency accepts]
+
+InProgress --> Resolved : resolve() [resolution proof attached]
+InProgress --> Escalated : escalate() [SOS or overdue]
+
+Escalated --> InProgress : reassign()
+Escalated --> Resolved : resolve() [resolution proof attached]
+
+Resolved --> Closed : close() [citizen confirms]
+
+Rejected --> [*]
+Closed --> [*]
+
+note right of Received
+  priority is recalculated every 10 minutes
+  from severity, dangerToLife and waiting time
+end note
+
+@enduml
