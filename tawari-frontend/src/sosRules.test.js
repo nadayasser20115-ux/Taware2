@@ -1,55 +1,56 @@
-import test from 'node:test';
-import assert from 'node:assert';
-import { dispatchKeys, HAZARD_AR, YES_NO_AR } from './sosRules.js';
+import { describe, it, expect } from 'vitest'
+import { dispatchKeys, HAZARD_AR, YES_NO_AR } from './sosRules.js'
 
-const sorted = (a) => [...a].sort();
+const sorted = (a) => [...a].sort()
 
-test('primary only: ambulance dispatches medical', () => {
-  assert.deepStrictEqual(dispatchKeys({ primary: 'ambulance' }), ['medical']);
-});
+describe('dispatchKeys — which agencies receive the SOS', () => {
+  it('dispatches medical for an ambulance call', () => {
+    expect(dispatchKeys({ primary: 'ambulance' })).toEqual(['medical'])
+  })
 
-test('primary only: fire dispatches fire, police dispatches police', () => {
-  assert.deepStrictEqual(dispatchKeys({ primary: 'fire' }), ['fire']);
-  assert.deepStrictEqual(dispatchKeys({ primary: 'police' }), ['police']);
-});
+  it('dispatches fire for a fire call and police for a police call', () => {
+    expect(dispatchKeys({ primary: 'fire' })).toEqual(['fire'])
+    expect(dispatchKeys({ primary: 'police' })).toEqual(['police'])
+  })
 
-test('injured = yes always adds medical', () => {
-  assert.deepStrictEqual(sorted(dispatchKeys({ primary: 'fire', injured: 'yes' })), ['fire', 'medical']);
-});
+  it('adds medical whenever someone is injured', () => {
+    expect(sorted(dispatchKeys({ primary: 'fire', injured: 'yes' }))).toEqual(['fire', 'medical'])
+  })
 
-test('fire = yes adds fire to a medical call', () => {
-  assert.deepStrictEqual(sorted(dispatchKeys({ primary: 'ambulance', fire: 'yes' })), ['fire', 'medical']);
-});
+  it('adds fire to a medical call when fire is reported', () => {
+    expect(sorted(dispatchKeys({ primary: 'ambulance', fire: 'yes' }))).toEqual(['fire', 'medical'])
+  })
 
-test('gas leak hazard adds gas', () => {
-  assert.deepStrictEqual(sorted(dispatchKeys({ primary: 'police', hazards: ['gas_leak'] })), ['gas', 'police']);
-});
+  it('adds gas for a gas leak', () => {
+    expect(sorted(dispatchKeys({ primary: 'police', hazards: ['gas_leak'] }))).toEqual(['gas', 'police'])
+  })
 
-test('fuel leak and flammable materials both map to fire', () => {
-  assert.ok(dispatchKeys({ primary: 'ambulance', hazards: ['fuel_leak'] }).includes('fire'));
-  assert.ok(dispatchKeys({ primary: 'ambulance', hazards: ['flammable'] }).includes('fire'));
-});
+  it('maps fuel leaks and flammable material to fire', () => {
+    expect(dispatchKeys({ primary: 'ambulance', hazards: ['fuel_leak'] })).toContain('fire')
+    expect(dispatchKeys({ primary: 'ambulance', hazards: ['flammable'] })).toContain('fire')
+  })
 
-test('electrical, threat and road hazards map to electricity, police and traffic', () => {
-  assert.ok(dispatchKeys({ primary: 'ambulance', hazards: ['electrical'] }).includes('electricity'));
-  assert.ok(dispatchKeys({ primary: 'ambulance', hazards: ['threat'] }).includes('police'));
-  assert.ok(dispatchKeys({ primary: 'ambulance', hazards: ['road'] }).includes('traffic'));
-});
+  it('maps electrical, threat and road hazards to electricity, police and traffic', () => {
+    expect(dispatchKeys({ primary: 'ambulance', hazards: ['electrical'] })).toContain('electricity')
+    expect(dispatchKeys({ primary: 'ambulance', hazards: ['threat'] })).toContain('police')
+    expect(dispatchKeys({ primary: 'ambulance', hazards: ['road'] })).toContain('traffic')
+  })
 
-test('no duplicate agencies when several inputs map to the same key', () => {
-  const keys = dispatchKeys({ primary: 'fire', fire: 'yes', hazards: ['fuel_leak', 'flammable'] });
-  assert.strictEqual(keys.filter((k) => k === 'fire').length, 1);
-});
+  it('never dispatches the same agency twice', () => {
+    const keys = dispatchKeys({ primary: 'fire', fire: 'yes', hazards: ['fuel_leak', 'flammable'] })
+    expect(keys.filter((k) => k === 'fire')).toHaveLength(1)
+  })
 
-test('unknown primary with no hazards dispatches nothing', () => {
-  assert.deepStrictEqual(dispatchKeys({ primary: 'unknown', hazards: ['none'] }), []);
-});
+  it('dispatches nobody for an unknown primary with no hazards', () => {
+    expect(dispatchKeys({ primary: 'unknown', hazards: ['none'] })).toEqual([])
+  })
 
-test('missing options object fields do not throw', () => {
-  assert.deepStrictEqual(dispatchKeys({ primary: 'ambulance' }), ['medical']);
-});
+  it('does not throw when optional fields are missing', () => {
+    expect(() => dispatchKeys({ primary: 'ambulance' })).not.toThrow()
+  })
 
-test('every hazard and yes/no option has an Arabic label', () => {
-  assert.strictEqual(HAZARD_AR.gas_leak, 'تسرب غاز');
-  assert.strictEqual(YES_NO_AR.yes, 'نعم');
-});
+  it('has an Arabic label for every hazard and yes/no option', () => {
+    expect(HAZARD_AR.gas_leak).toBe('تسرب غاز')
+    expect(YES_NO_AR.yes).toBe('نعم')
+  })
+})

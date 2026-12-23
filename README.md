@@ -1,54 +1,44 @@
-# طوارئ — منصة الإبلاغ عن الطوارئ في مصر
+# تحويل التستنج لـ Vitest + React Testing Library
 
-## المشكلة
-في الطوارئ الناس بتتصل بجهة واحدة، وكثير بيدقوا رقم غلط أو ميعرفوش مين المسؤول عن حاجة زي تسريب غاز أو عمود كهرباء واقع. مفيش مكان واحد يبلّغوا منه، ومفيش طريقة يعرفوا البلاغ وصل ولا لأ.
+## الملفات ووجهتها
 
-## الحل
-منصة ويب واحدة. المواطن يختار نوع الطوارئ، يحدد مكانه، ويبعت بلاغ في أقل من دقيقة — البلاغ يروح للجهة المختصة، ويتابع حالته برقم بلاغ.
-
-## المزايا
-- **٨ أنواع طوارئ** في مكان واحد: طبي، غاز، كهرباء، مياه، مرور، شرطة، مطافي، مجلس مدينة — وكل نوع ليه تصنيفات فرعية.
-- **تحديد الموقع** بثلاث طرق: GPS، اختيار من الخريطة، أو إدخال يدوي (محافظة + شارع + علامة مميزة).
-- **طلب مساعدة عاجلة (SOS)** بيوزّع البلاغ على كل الجهات اللي الموقف بيحتاجها مرة واحدة.
-- **متابعة البلاغ** برقمه: تم الاستلام ← قيد المراجعة ← جارٍ المعالجة ← تم الحل.
-- **إشعارات** لكل تغيير في حالة البلاغ، مع إمكانية إيقافها.
-- **لوحة تحكم للجهة**: البلاغات مرتبة حسب الأولوية، مع صورة إثبات الحل قبل إغلاق البلاغ.
-- **حساب أولوية تلقائي** لكل بلاغ من الخطورة وعدد المبلّغين وحساسية الموقع ووقت الانتظار.
-
-## التقنيات
-| الطبقة | المستخدم |
+| الملف في الحزمة | مكانه في مشروعك |
 |---|---|
-| الواجهة | React 19 + Vite + React Router + Leaflet |
-| الخلفية | Node.js + Express 5 |
-| قاعدة البيانات | PostgreSQL |
-| المصادقة | JWT + bcrypt |
-| الجودة | oxlint + node:test |
+| `tawari-frontend/package.json` | `tawari-frontend/package.json` (استبدال) |
+| `tawari-frontend/vite.config.js` | `tawari-frontend/vite.config.js` (استبدال) |
+| `tawari-frontend/src/test-setup.js` | `tawari-frontend/src/test-setup.js` (جديد) |
+| `tawari-frontend/src/sosRules.test.js` | `tawari-frontend/src/sosRules.test.js` (استبدال) |
+| `tawari-frontend/src/components/Modal.test.jsx` | `tawari-frontend/src/components/Modal.test.jsx` (جديد) |
+| `.github/workflows/test.yml` | `.github/workflows/test.yml` (استبدال) |
 
-## هيكل المشروع
-```
-emergency-backend/    Express API — routes, middleware, migrations
-tawari-frontend/      React + Vite — pages, components, assets
-docs/                 توثيق هندسة البرمجيات (backlog، SOLID، refactoring)
-diagrams/             مخططات UML بصيغة PlantUML + الصور الناتجة
-```
+## الخطوات
 
-## التشغيل
-```bash
-cd emergency-backend && npm install      # ثم انسخي .env.example إلى .env
-cd ../tawari-frontend && npm install
-cd .. && ./start-all.ps1                 # Backend: 3000 — Frontend: 5173
+```powershell
+cd tawari-frontend
+npm install          # بينزّل vitest و React Testing Library و jsdom، وبيحدّث package-lock.json
+npm test             # المفروض 17 تست يعدّوا
 ```
 
-## الاختبارات
-```bash
-cd emergency-backend && npm test         # 5 tests
-cd ../tawari-frontend && npm test        # 11 tests
+بعدين ارفعي: `package.json` و `package-lock.json` و `vite.config.js` و `src/test-setup.js` و `src/sosRules.test.js` و `src/components/Modal.test.jsx` و `.github/workflows/test.yml`.
+
+```powershell
+cd ..
+git add -A
+git commit -m "test: move to Vitest with React Testing Library and add Modal component tests"
+git push
 ```
 
-## وثائق هندسة البرمجيات
-- [docs/lab2-backlog-12-issues.md](docs/lab2-backlog-12-issues.md) — الـ backlog وعلاقته بالـ use cases
-- [docs/lab5-solid-and-patterns.md](docs/lab5-solid-and-patterns.md) — SOLID والـ patterns في الكود
-- [docs/lab6-clean-code-refactoring.md](docs/lab6-clean-code-refactoring.md) — الـ code smells والـ refactoring
-- [diagrams/](diagrams/) — Use case، Class، Sequence، State
+## إيه اللي بقى موجود
 
-> ملاحظة: النموذج الحالي بيولّد رقم بلاغ ويعرضه على الشاشة، لكنه مش بيبعت البلاغ فعلياً لأي جهة — النسخة دي للعرض والتقييم.
+- **Vitest** كـ test runner، شغال جوه Vite بنفس الإعداد.
+- **jsdom** كبيئة متصفح وهمي في التيرمنال.
+- **React Testing Library** لاختبار المكوّنات.
+- **17 تست**: 11 على منطق `dispatchKeys` (نقلناها من node:test لـ Vitest)، و6 على مكوّن `Modal` (يظهر العنوان والمحتوى، بيتقفل بالزرار، بيتقفل بالضغط برا، مش بيتقفل بالضغط جوه، ومفيش زرار إغلاق لو مفيش onClose).
+- كل تست مكتوب Arrange / Act / Assert، واسمه بيوصف السلوك.
+- الـ CI على GitHub بقى بيعمل `npm ci` قبل ما يشغّل تستات الفرونت.
+
+## ملاحظة
+
+مفيش mock لـ Supabase لأن المشروع مش بيستخدم Supabase — الباك إند PostgreSQL وExpress.
+التستات الحالية مش بتلمس شبكة ولا قاعدة بيانات، عشان كده مش محتاجة mock.
+لو حبيتي integration test بيضرب الـ API فعلاً، ده محتاج سيرفر وهمي (msw أو supertest) — خطوة تانية.
